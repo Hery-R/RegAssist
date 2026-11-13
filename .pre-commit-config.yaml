@@ -1,6 +1,7 @@
 # Install once:  uv run --directory backend pre-commit install --hook-type pre-commit --hook-type commit-msg
 # Run on all files:  uv run --directory backend pre-commit run --all-files
 default_install_hook_types: [pre-commit, commit-msg]
+default_stages: [pre-commit]
 
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
