@@ -1,18 +1,11 @@
-# Local development stack.
-# Production uses Qdrant Cloud + Cloud Run (see infra/gcp); this file is for dev and CI only.
-name: regassist
-
+# Local Qdrant for development (production uses Qdrant Cloud).
 services:
   qdrant:
     image: qdrant/qdrant:v1.15.1
     ports:
-      - "6333:6333"   # REST + dashboard (http://localhost:6333/dashboard)
-      - "6334:6334"   # gRPC
+      - "6333:6333"
     volumes:
       - qdrant_storage:/qdrant/storage
-    environment:
-      QDRANT__TELEMETRY_DISABLED: "true"
-    restart: unless-stopped
 
 volumes:
   qdrant_storage:

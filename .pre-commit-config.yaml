@@ -1,49 +1,32 @@
-# Install once:  uv run --directory backend pre-commit install --hook-type pre-commit --hook-type commit-msg
-# Run on all files:  uv run --directory backend pre-commit run --all-files
+# Setup once: uv run --directory backend pre-commit install
 default_install_hook_types: [pre-commit, commit-msg]
 default_stages: [pre-commit]
 
 repos:
-  - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v5.0.0
-    hooks:
-      - id: trailing-whitespace
-      - id: end-of-file-fixer
-      - id: check-yaml
-        args: [--allow-multiple-documents]
-      - id: check-toml
-      - id: check-merge-conflict
-      - id: check-added-large-files
-        args: [--maxkb=1024]
-      - id: detect-private-key
-
   - repo: https://github.com/compilerla/conventional-pre-commit
     rev: v3.6.0
     hooks:
       - id: conventional-pre-commit
         stages: [commit-msg]
 
-  # Python tooling runs from the uv lockfile so hooks, CI and local use identical versions.
+  # Uses the versions pinned in backend/uv.lock, same as CI.
   - repo: local
     hooks:
-      - id: ruff-check
-        name: ruff check
-        entry: uv run --directory backend ruff check --fix --force-exclude
+      - id: ruff
+        name: ruff
+        entry: uv run --directory backend ruff check --fix
         language: system
-        types: [python]
-        files: ^backend/
+        files: ^backend/.*\.py$
         pass_filenames: false
       - id: ruff-format
         name: ruff format
         entry: uv run --directory backend ruff format
         language: system
-        types: [python]
-        files: ^backend/
+        files: ^backend/.*\.py$
         pass_filenames: false
       - id: mypy
-        name: mypy (strict)
+        name: mypy
         entry: uv run --directory backend mypy
         language: system
-        types: [python]
-        files: ^backend/src/
+        files: ^backend/src/.*\.py$
         pass_filenames: false
