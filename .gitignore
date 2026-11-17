@@ -8,5 +8,5 @@ __pycache__/
 # Secrets
 .env
 
-# Downloaded source documents
-data/raw/
+# Downloaded and generated data (rebuild with `regassist ingest`)
+data/
