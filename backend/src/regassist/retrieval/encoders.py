@@ -26,24 +26,35 @@ class SparseEncoder(Protocol):
     def encode_query(self, text: str) -> models.SparseVector: ...
 
 
-class LocalDenseEncoder:
-    """Multilingual sentence embeddings run on CPU.
+# Retrieval models are trained with a prefix telling queries and documents apart;
+# fastembed documents these prefixes but does not add them, so we do.
+PREFIXES: dict[str, tuple[str, str]] = {  # model: (query prefix, document prefix)
+    "intfloat/multilingual-e5-large": ("query: ", "passage: "),
+    "google/embeddinggemma-300m": ("task: search result | query: ", "title: none | text: "),
+    "Qwen/Qwen3-Embedding-0.6B": (
+        "Instruct: Given a question about EU regulation, "
+        "retrieve the legal passages that answer it\nQuery:",
+        "",
+    ),
+}
 
-    Documents and queries go through different methods because some models
-    (E5, Qwen3…) expect a different prefix or instruction for each side.
-    """
+
+class LocalDenseEncoder:
+    """Multilingual sentence embeddings run on CPU, with the model's query/document prefixes."""
 
     def __init__(self, model: str, cache_dir: Path | None = None) -> None:
         from fastembed import TextEmbedding  # heavy import, only when used
 
         self.model = TextEmbedding(model, cache_dir=str(cache_dir) if cache_dir else None)
+        self.query_prefix, self.document_prefix = PREFIXES.get(model, ("", ""))
         self.dim = len(self.embed_query("dimension probe"))
 
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
-        return [v.tolist() for v in self.model.passage_embed(texts)]
+        prefixed = [self.document_prefix + t for t in texts]
+        return [v.tolist() for v in self.model.embed(prefixed, batch_size=16)]
 
     def embed_query(self, text: str) -> list[float]:
-        return [float(x) for x in next(iter(self.model.query_embed(text)))]
+        return [float(x) for x in next(iter(self.model.embed([self.query_prefix + text])))]
 
 
 class Bm25Encoder:
