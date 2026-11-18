@@ -20,15 +20,27 @@ Il nous faut donc une recherche dense **et** lexicale, des filtres par règlemen
 ## Décision
 - **Qdrant**, en Docker en local (v1.20.2, épinglée) et sur Qdrant Cloud free tier en prod.
 - Une collection, deux vecteurs nommés par point :
-  - `dense` : mistral-embed, 1024 dimensions, cosinus ;
+  - `dense` : `google/embeddinggemma-300m` calculé **en local** (fastembed, ONNX), 768 dimensions, cosinus ;
   - `bm25` : vecteur sparse BM25 en français (fastembed `Qdrant/bm25`, racinisation et mots vides), `modifier=IDF`.
 - **Fusion RRF (k = 60) codée côté application**, et non avec la fusion intégrée de Qdrant, pour garder l'algorithme explicite et testé unitairement.
 - Les 20 meilleurs candidats fusionnés sont **reranker** par un cross-encoder (`BAAI/bge-reranker-v2-m3-int8`, ONNX via fastembed, sans PyTorch).
 - Le payload contient le chunk complet : la recherche renvoie directement de quoi citer, sans base secondaire.
+
+### Choix du modèle d'embedding
+mistral-embed était prévu, mais Mistral n'a plus d'offre gratuite. Les embeddings sont donc calculés en local : aucune clé API, aucun coût. Quatre modèles multilingues ont été mesurés sur CPU (même machine) :
+
+| Modèle | Requête | Indexation des 1 913 chunks (estimée) |
+|---|---|---|
+| paraphrase-multilingual-mpnet-base-v2 | 37 ms | ~4 min |
+| **embeddinggemma-300m** | **68 ms** | **~5 min** |
+| multilingual-e5-large | 85 ms | ~11 min |
+| Qwen3-Embedding-0.6B | 142 ms (1,7 s en version int8) | ~20 min |
+
+embeddinggemma-300m est retenu : récent, bien classé sur les benchmarks multilingues publics et deux fois plus rapide que e5-large. mpnet est plus rapide, mais c'est un modèle ancien qui n'a pas été entraîné pour la recherche documentaire. Les préfixes requête/document attendus par chaque modèle sont ajoutés par `LocalDenseEncoder`. La qualité réelle sera mesurée en phase 4 sur le golden set ; changer de modèle ne demande que la variable `EMBEDDING_MODEL` et une réindexation.
 
 ## Conséquences
 - \+ Une seule source de vérité pour le dense et le lexical : aucun index BM25 à synchroniser.
 - \+ Tests rapides et hors ligne grâce à `QdrantClient(":memory:")`.
 - \+ Le mode `naive` (dense seul) reste disponible pour la comparaison en évaluation.
 - − Le reranker ajoute de la latence CPU, à mesurer en phase 4.
-- − Le free tier Qdrant Cloud (1 Go) suffit pour environ 2 000 chunks × 1 024 floats, mais pas pour un corpus 100 fois plus grand.
+- − Le free tier Qdrant Cloud (1 Go) suffit largement pour environ 2 000 chunks × 768 floats, mais pas pour un corpus 100 fois plus grand.

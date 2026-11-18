@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=REPO_ROOT / ".env", extra="ignore")
 
     # Local models (fastembed, ONNX): no API key needed for retrieval.
-    embedding_model: str = "intfloat/multilingual-e5-large"
+    embedding_model: str = "google/embeddinggemma-300m"
     reranker_model: str = "BAAI/bge-reranker-v2-m3-int8"
 
     qdrant_url: str = "http://localhost:6333"
