@@ -14,7 +14,7 @@ from tests.unit.fakes import CORPUS, FakeDense, FakeSparse, ReverseReranker
 @pytest.fixture
 def store() -> ChunkStore:
     s = ChunkStore(QdrantClient(":memory:"), "test")
-    s.recreate()
+    s.recreate(FakeDense.dim)
     s.index(CORPUS, FakeDense(), FakeSparse(), batch_size=2)
     return s
 
@@ -26,7 +26,7 @@ def test_point_id_is_stable_uuid() -> None:
 
 def test_index_stores_every_chunk_with_payload(store: ChunkStore) -> None:
     assert store.count() == len(CORPUS)
-    store.recreate()  # recreate drops the old data
+    store.recreate(FakeDense.dim)  # recreate drops the old data
     assert store.count() == 0
 
 
@@ -61,8 +61,8 @@ def test_cli_index_and_search(
     )
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
     monkeypatch.setattr(factory, "build_store", lambda _: store)
-    monkeypatch.setattr(factory, "build_embedder", lambda _: FakeDense())
-    monkeypatch.setattr("regassist.cli.Bm25Encoder", lambda _: FakeSparse())
+    monkeypatch.setattr(factory, "build_dense", lambda _: FakeDense())
+    monkeypatch.setattr(factory, "build_sparse", lambda _: FakeSparse())
     monkeypatch.setattr(
         factory, "build_retriever", lambda _s, rerank: Retriever(store, FakeDense(), FakeSparse())
     )
@@ -74,11 +74,3 @@ def test_cli_index_and_search(
     found = CliRunner().invoke(app, ["search", "portabilité des données", "--top-k", "1"])
     assert found.exit_code == 0, found.output
     assert "[gdpr:art-20]" in found.output
-
-
-def test_build_embedder_requires_key(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("MISTRAL_API_KEY", raising=False)
-    from regassist.config import Settings
-
-    with pytest.raises(RuntimeError, match="MISTRAL_API_KEY"):
-        factory.build_embedder(Settings(_env_file=None))  # type: ignore[call-arg]

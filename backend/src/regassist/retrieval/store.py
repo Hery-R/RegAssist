@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING
 from qdrant_client import QdrantClient, models
 
 from regassist.ingestion.models import Chunk
-from regassist.retrieval.encoders import DENSE_DIM
 
 if TYPE_CHECKING:
     from regassist.retrieval.encoders import DenseEncoder, SparseEncoder
@@ -27,14 +26,14 @@ class ChunkStore:
         self.client = client
         self.collection = collection
 
-    def recreate(self) -> None:
+    def recreate(self, dense_dim: int) -> None:
         """Drop and create the collection: one named dense vector + one BM25 sparse vector."""
         if self.client.collection_exists(self.collection):
             self.client.delete_collection(self.collection)
         self.client.create_collection(
             self.collection,
             vectors_config={
-                DENSE: models.VectorParams(size=DENSE_DIM, distance=models.Distance.COSINE)
+                DENSE: models.VectorParams(size=dense_dim, distance=models.Distance.COSINE)
             },
             sparse_vectors_config={SPARSE: models.SparseVectorParams(modifier=models.Modifier.IDF)},
         )
@@ -52,7 +51,7 @@ class ChunkStore:
         for start in range(0, len(chunks), batch_size):
             batch = chunks[start : start + batch_size]
             texts = [c.embedding_text for c in batch]
-            dense_vectors = dense.embed(texts)
+            dense_vectors = dense.embed_documents(texts)
             sparse_vectors = sparse.encode_documents(texts)
             self.client.upsert(
                 self.collection,

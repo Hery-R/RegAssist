@@ -45,7 +45,7 @@ class Retriever:
         mode: Mode = Mode.HYBRID,
         regulations: list[str] | None = None,
     ) -> list[Chunk]:
-        query_vector = self.dense.embed([query])[0]
+        query_vector = self.dense.embed_query(query)
         if mode is Mode.NAIVE:
             return self.store.search(query_vector, top_k, regulations)
 

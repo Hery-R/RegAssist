@@ -13,7 +13,6 @@ from regassist.config import get_settings
 from regassist.ingestion.pipeline import ingest as run_ingest
 from regassist.ingestion.pipeline import load_chunks
 from regassist.retrieval import factory
-from regassist.retrieval.encoders import Bm25Encoder
 from regassist.retrieval.retriever import Mode
 
 app = typer.Typer(no_args_is_help=True)
@@ -48,11 +47,13 @@ def index() -> None:
     """Embed every chunk (dense + BM25) and (re)build the Qdrant collection."""
     s = get_settings()
     chunks = load_chunks(s.data_dir / "processed" / "chunks.jsonl")
+    dense = factory.build_dense(s)
     store = factory.build_store(s)
-    store.recreate()
-    typer.echo(f"Indexing {len(chunks)} chunks into '{s.qdrant_collection}'…")
-    store.index(chunks, factory.build_embedder(s), Bm25Encoder(s.data_dir / "models"))
-    typer.echo(f"{store.count()} points indexed")
+    store.recreate(dense.dim)
+    typer.echo(f"Indexing {len(chunks)} chunks into '{s.qdrant_collection}' ({s.embedding_model})…")
+    start = time.perf_counter()
+    store.index(chunks, dense, factory.build_sparse(s))
+    typer.echo(f"{store.count()} points indexed in {time.perf_counter() - start:.0f}s")
 
 
 @app.command()

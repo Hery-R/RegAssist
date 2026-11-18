@@ -7,7 +7,6 @@ import zlib
 from qdrant_client import models
 
 from regassist.ingestion.models import Chunk
-from regassist.retrieval.encoders import DENSE_DIM
 
 
 def _words(text: str) -> list[str]:
@@ -21,19 +20,17 @@ def _hash(word: str, size: int) -> int:
 class FakeDense:
     """Bag-of-words hashed into a normalised vector: shared words -> high cosine."""
 
-    def __init__(self) -> None:
-        self.calls = 0
+    dim = 64
 
-    def embed(self, texts: list[str]) -> list[list[float]]:
-        self.calls += 1
-        vectors = []
-        for text in texts:
-            v = [0.0] * DENSE_DIM
-            for w in _words(text):
-                v[_hash(w, DENSE_DIM)] += 1.0
-            norm = math.sqrt(sum(x * x for x in v)) or 1.0
-            vectors.append([x / norm for x in v])
-        return vectors
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return [self.embed_query(t) for t in texts]
+
+    def embed_query(self, text: str) -> list[float]:
+        v = [0.0] * self.dim
+        for w in _words(text):
+            v[_hash(w, self.dim)] += 1.0
+        norm = math.sqrt(sum(x * x for x in v)) or 1.0
+        return [x / norm for x in v]
 
 
 class FakeSparse:
