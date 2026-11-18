@@ -41,6 +41,25 @@ class Chunk(BaseModel):
     url: str  # EUR-Lex link with anchor to the article
 
     @property
+    def embedding_text(self) -> str:
+        """Text sent to the embedder: a context header, then the chunk text.
+
+        'RGPD, art. 17, §1 — Droit à l'effacement | Chapitre III — … | Section 3 — …'
+        lets a paragraph like "1. La personne concernée a le droit…" be found by
+        queries that mention the regulation, the article or its title.
+        """
+        header = " | ".join(
+            p
+            for p in (
+                f"{self.citation} — {self.title}" if self.title else self.citation,
+                self.chapter,
+                self.section,
+            )
+            if p
+        )
+        return f"{header}\n{self.text}"
+
+    @property
     def citation(self) -> str:
         """Human-readable reference, e.g. 'RGPD, art. 17, §1'."""
         name = next(r.name for r in REGULATIONS if r.code == self.regulation)
