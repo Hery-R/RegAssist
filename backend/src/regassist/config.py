@@ -19,7 +19,7 @@ class Settings(BaseSettings):
 
     # Local models (fastembed, ONNX): no API key needed for retrieval.
     embedding_model: str = "google/embeddinggemma-300m"
-    reranker_model: str = "BAAI/bge-reranker-v2-m3-int8"
+    reranker_model: str = "jinaai/jina-reranker-v2-base-multilingual"
 
     qdrant_url: str = "http://localhost:6333"
     qdrant_api_key: SecretStr | None = None

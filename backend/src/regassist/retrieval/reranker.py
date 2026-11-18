@@ -19,12 +19,21 @@ class Reranker(Protocol):
 
 
 class CrossEncoderReranker:
+    """Measured on CPU: 20 full chunks take ~9 s; cut to 600 chars, one at a time, ~3.5 s.
+
+    The citation and title sit at the start of `embedding_text`, so the cut keeps them.
+    Batching pads every text to the longest one, hence `batch_size=1`.
+    """
+
+    MAX_CHARS = 600
+
     def __init__(self, model: str, cache_dir: Path | None = None) -> None:
         from fastembed.rerank.cross_encoder import TextCrossEncoder  # heavy import
 
         self.model = TextCrossEncoder(model, cache_dir=str(cache_dir) if cache_dir else None)
 
     def rerank(self, query: str, chunks: list[Chunk], top_k: int) -> list[Chunk]:
-        scores = list(self.model.rerank(query, [c.embedding_text for c in chunks]))
+        texts = [c.embedding_text[: self.MAX_CHARS] for c in chunks]
+        scores = list(self.model.rerank(query, texts, batch_size=1))
         ranked = sorted(zip(chunks, scores, strict=True), key=lambda cs: cs[1], reverse=True)
         return [c for c, _ in ranked[:top_k]]

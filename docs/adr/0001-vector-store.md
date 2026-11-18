@@ -23,7 +23,7 @@ Il nous faut donc une recherche dense **et** lexicale, des filtres par règlemen
   - `dense` : `google/embeddinggemma-300m` calculé **en local** (fastembed, ONNX), 768 dimensions, cosinus ;
   - `bm25` : vecteur sparse BM25 en français (fastembed `Qdrant/bm25`, racinisation et mots vides), `modifier=IDF`.
 - **Fusion RRF (k = 60) codée côté application**, et non avec la fusion intégrée de Qdrant, pour garder l'algorithme explicite et testé unitairement.
-- Les 20 meilleurs candidats fusionnés sont **reranker** par un cross-encoder (`BAAI/bge-reranker-v2-m3-int8`, ONNX via fastembed, sans PyTorch).
+- Les 20 meilleurs candidats fusionnés sont **reranker** par un cross-encoder (`jinaai/jina-reranker-v2-base-multilingual`, ONNX via fastembed, sans PyTorch). Mesuré sur CPU : `bge-reranker-v2-m3-int8` mettait 32 s par requête ; jina, avec des textes coupés à 600 caractères et traités un par un, environ 3,5 s.
 - Le payload contient le chunk complet : la recherche renvoie directement de quoi citer, sans base secondaire.
 
 ### Choix du modèle d'embedding
@@ -42,5 +42,5 @@ embeddinggemma-300m est retenu : récent, bien classé sur les benchmarks multil
 - \+ Une seule source de vérité pour le dense et le lexical : aucun index BM25 à synchroniser.
 - \+ Tests rapides et hors ligne grâce à `QdrantClient(":memory:")`.
 - \+ Le mode `naive` (dense seul) reste disponible pour la comparaison en évaluation.
-- − Le reranker ajoute de la latence CPU, à mesurer en phase 4.
+- − Le reranker ajoute environ 3,5 s de latence CPU par requête ; son apport réel sera mesuré en phase 4 (naïf vs hybride).
 - − Le free tier Qdrant Cloud (1 Go) suffit largement pour environ 2 000 chunks × 768 floats, mais pas pour un corpus 100 fois plus grand.
