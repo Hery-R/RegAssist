@@ -21,12 +21,15 @@ class _RecordingModel:
 def test_dense_encoder_adds_model_prefixes(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(fastembed, "TextEmbedding", _RecordingModel)
     _RecordingModel.inputs = []
-    encoder = LocalDenseEncoder("intfloat/multilingual-e5-large")
+    encoder = LocalDenseEncoder("google/embeddinggemma-300m")
 
     assert encoder.dim == 3
     assert encoder.embed_query("droit à l'oubli") == [1.0, 0.0, 0.0]
     encoder.embed_documents(["Article 17"])
-    assert _RecordingModel.inputs[-2:] == ["query: droit à l'oubli", "passage: Article 17"]
+    assert _RecordingModel.inputs[-2:] == [
+        "task: search result | query: droit à l'oubli",
+        "title: none | text: Article 17",
+    ]
 
 
 def test_dense_encoder_without_known_prefix(monkeypatch: pytest.MonkeyPatch) -> None:

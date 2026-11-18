@@ -29,13 +29,8 @@ class SparseEncoder(Protocol):
 # Retrieval models are trained with a prefix telling queries and documents apart;
 # fastembed documents these prefixes but does not add them, so we do.
 PREFIXES: dict[str, tuple[str, str]] = {  # model: (query prefix, document prefix)
-    "intfloat/multilingual-e5-large": ("query: ", "passage: "),
     "google/embeddinggemma-300m": ("task: search result | query: ", "title: none | text: "),
-    "Qwen/Qwen3-Embedding-0.6B": (
-        "Instruct: Given a question about EU regulation, "
-        "retrieve the legal passages that answer it\nQuery:",
-        "",
-    ),
+    "intfloat/multilingual-e5-large": ("query: ", "passage: "),
 }
 
 
