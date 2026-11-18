@@ -1,7 +1,7 @@
 # Local Qdrant for development (production uses Qdrant Cloud).
 services:
   qdrant:
-    image: qdrant/qdrant:v1.15.1
+    image: qdrant/qdrant:v1.20.2
     ports:
       - "6333:6333"
     volumes:

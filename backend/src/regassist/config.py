@@ -17,11 +17,20 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=REPO_ROOT / ".env", extra="ignore")
 
-    mistral_api_key: SecretStr | None = None
+    # Local models (fastembed, ONNX): no API key needed for retrieval.
+    embedding_model: str = "google/embeddinggemma-300m"
+    reranker_model: str = "jinaai/jina-reranker-v2-base-multilingual"
+
     qdrant_url: str = "http://localhost:6333"
     qdrant_api_key: SecretStr | None = None
     qdrant_collection: str = "regassist"
+
     data_dir: Path = REPO_ROOT / "data"
+
+    @property
+    def models_dir(self) -> Path:
+        """Where downloaded model weights are cached (git-ignored with the rest of data/)."""
+        return self.data_dir / "models"
 
 
 @lru_cache(maxsize=1)
