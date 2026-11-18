@@ -44,3 +44,8 @@ def ingest(raw_dir: Path, out_file: Path, force: bool = False) -> list[Chunk]:
         for chunk in chunks:
             f.write(chunk.model_dump_json() + "\n")
     return chunks
+
+
+def load_chunks(path: Path) -> list[Chunk]:
+    with path.open(encoding="utf-8") as f:
+        return [Chunk.model_validate_json(line) for line in f]
