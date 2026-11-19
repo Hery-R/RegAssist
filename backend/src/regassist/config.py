@@ -21,6 +21,12 @@ class Settings(BaseSettings):
     embedding_model: str = "google/embeddinggemma-300m"
     reranker_model: str = "jinaai/jina-reranker-v2-base-multilingual"
 
+    # Any OpenAI-compatible chat API; defaults to Groq's free tier.
+    llm_base_url: str = "https://api.groq.com/openai/v1"
+    llm_api_key: SecretStr | None = None
+    llm_model: str = "openai/gpt-oss-120b"  # writes the answer
+    llm_fast_model: str = "openai/gpt-oss-20b"  # routing and checks
+
     qdrant_url: str = "http://localhost:6333"
     qdrant_api_key: SecretStr | None = None
     qdrant_collection: str = "regassist"
