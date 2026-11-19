@@ -18,5 +18,5 @@ RegAssist doit citer l'article exact (« RGPD, art. 17, §3 »). Un découpage p
 ## Conséquences
 - \+ Les citations sont exactes et vérifiables : chaque chunk renvoie à l'ancre EUR-Lex.
 - \+ Les chunks ont une taille naturelle (médiane d'environ 450 caractères), adaptée à l'embedding.
-- − Quelques paragraphes sont longs (max. environ 7 000 caractères, RGPD art. 70 §1). Ça reste dans la limite de mistral-embed, mais c'est moins précis : on pourra les recouper par point si l'évaluation le justifie.
+- − Quelques paragraphes sont longs (max. environ 7 000 caractères, RGPD art. 70 §1). Le modèle d'embedding tronque les textes trop longs, et le reranker n'en lit que les 600 premiers caractères : c'est moins précis : on pourra les recouper par point si l'évaluation le justifie.
 - − Le parser dépend du format HTML d'EUR-Lex. Les tests sur un échantillon et la vérification des doublons signalent toute régression.
