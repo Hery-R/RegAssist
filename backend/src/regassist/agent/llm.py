@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, Any, Protocol
 
+import langfuse.openai  # noqa: F401  (importing it patches the openai SDK to trace every call)
 from openai import OpenAI
 
 if TYPE_CHECKING:
@@ -47,7 +48,7 @@ class OpenAICompatibleLLM:
 
 
 def build_llm(s: Settings) -> OpenAICompatibleLLM:
-    if s.llm_api_key is None:
+    if s.llm_api_key is None or not s.llm_api_key.get_secret_value():
         raise RuntimeError("LLM_API_KEY is not set: add your Groq key to .env (see .env.example).")
     return OpenAICompatibleLLM(
         s.llm_base_url, s.llm_api_key.get_secret_value(), s.llm_model, s.llm_fast_model

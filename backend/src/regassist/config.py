@@ -27,6 +27,11 @@ class Settings(BaseSettings):
     llm_model: str = "openai/gpt-oss-120b"  # writes the answer
     llm_fast_model: str = "openai/gpt-oss-20b"  # routing and checks
 
+    # Tracing is on only when both keys are set (EU cloud region by default).
+    langfuse_public_key: str | None = None
+    langfuse_secret_key: SecretStr | None = None
+    langfuse_base_url: str = "https://cloud.langfuse.com"
+
     qdrant_url: str = "http://localhost:6333"
     qdrant_api_key: SecretStr | None = None
     qdrant_collection: str = "regassist"

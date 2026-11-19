@@ -15,6 +15,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, TypedDict, cast
 
+from langfuse import get_client, observe
 from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel
 
@@ -149,7 +150,7 @@ def build_graph(llm: LLM, retriever: Retriever) -> CompiledStateGraph[State, Non
         ("generate", generate),
         ("check", check),
     ]:
-        graph.add_node(name, node)
+        graph.add_node(name, observe(name=name)(node))  # one Langfuse span per step
     graph.add_edge(START, "route")
     graph.add_conditional_edges("route", stop_if_refused("retrieve"))
     graph.add_edge("retrieve", "grade")
@@ -159,7 +160,15 @@ def build_graph(llm: LLM, retriever: Retriever) -> CompiledStateGraph[State, Non
     return graph.compile()
 
 
+@observe(name="ask", as_type="agent", capture_input=False, capture_output=False)
 def ask(graph: CompiledStateGraph[State, None, State, State], question: str) -> Answer:
+    """Run the graph; the Langfuse trace records the question and the final answer."""
+    answer = _run(graph, question)
+    get_client().update_current_span(input=question, output=answer.model_dump())
+    return answer
+
+
+def _run(graph: CompiledStateGraph[State, None, State, State], question: str) -> Answer:
     state = cast("State", graph.invoke({"question": question}))
     if state.get("refusal"):
         return Answer(text=state["refusal"], citations=[], refused=True)
