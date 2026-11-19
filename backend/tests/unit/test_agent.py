@@ -92,6 +92,13 @@ def test_router_filters_on_requested_regulation(retriever: Retriever) -> None:
     assert "DORA" in llm.calls[1] and "RGPD" not in llm.calls[1]
 
 
+def test_retrieval_uses_the_rewritten_query(retriever: Retriever) -> None:
+    route = {"in_scope": True, "regulations": [], "query": "portabilité des données"}
+    llm = ScriptedLLM(route, {"relevant": []})
+    ask(build_graph(llm, retriever), "puis-je récupérer mes infos chez un autre fournisseur ?")
+    assert "[1] RGPD, art. 20" in llm.calls[1]  # best passage comes from the rewritten query
+
+
 def test_build_llm_requires_a_key() -> None:
     with pytest.raises(RuntimeError, match="LLM_API_KEY"):
         build_llm(Settings(_env_file=None))  # type: ignore[call-arg]

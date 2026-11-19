@@ -4,6 +4,9 @@
       │                      │                      │
       └── out of scope ──────┴── nothing relevant ──┴── not grounded ──► END (refusal)
 
+`route` also rewrites the question in the regulation's own vocabulary for retrieval
+("scoring de crédit" -> "évaluer la solvabilité ... note de crédit").
+
 Every step that can fail ends the graph with an explicit refusal instead of a guess.
 """
 
@@ -29,14 +32,19 @@ TOP_K = 5
 
 ROUTE_PROMPT = """Tu tries les questions posées à un assistant qui connaît UNIQUEMENT trois \
 règlements européens : l'AI Act (code "aiact"), le RGPD (code "gdpr") et DORA (code "dora").
-Réponds en JSON : {"in_scope": true|false, "regulations": [codes]}
+Réponds en JSON : {"in_scope": true|false, "regulations": [codes], "query": "..."}
 - in_scope = true si la question porte sur l'un de ces règlements ou sur un sujet qu'ils encadrent \
 (IA, données personnelles, résilience numérique du secteur financier).
-- regulations = les codes explicitement visés par la question, [] si elle ne précise pas."""
+- regulations = les codes explicitement visés par la question, [] si elle ne précise pas.
+- query = une phrase affirmative (pas une question, sans le nom du règlement) qui reprend les \
+termes exacts qu'emploie le texte officiel sur ce sujet, pour un moteur de recherche. \
+Exemple : « Le scoring de crédit par IA est-il à haut risque ? » → « systèmes d'IA destinés à \
+évaluer la solvabilité des personnes physiques ou à établir leur note de crédit »."""
 
 GRADE_PROMPT = """On te donne une question et des extraits numérotés de règlements européens.
 Réponds en JSON : {"relevant": [numéros des extraits utiles pour répondre]}
-Un extrait est utile s'il contient une partie de la réponse. Sois strict : [] si aucun ne l'est."""
+Un extrait est utile s'il contient une partie de la réponse, ou une règle, une définition ou une \
+liste nécessaire pour y répondre. [] seulement si aucun extrait n'aide à répondre."""
 
 GENERATE_PROMPT = """Tu es RegAssist, assistant en réglementation européenne.
 Réponds en français, de façon précise et concise, UNIQUEMENT à partir des extraits fournis.
@@ -77,6 +85,7 @@ class Answer(BaseModel):
 
 class State(TypedDict, total=False):
     question: str
+    search_query: str  # the question rewritten in the regulation's vocabulary
     regulations: list[str]
     chunks: list[Chunk]
     answer: str
@@ -101,11 +110,11 @@ def build_graph(llm: LLM, retriever: Retriever) -> CompiledStateGraph[State, Non
             return {"refusal": OUT_OF_SCOPE}
         known = {r.code for r in REGULATIONS}
         codes = [r for r in decision.get("regulations", []) if r in known]
-        return {"regulations": codes}
+        return {"regulations": codes, "search_query": decision.get("query") or state["question"]}
 
     def retrieve(state: State) -> State:
         chunks = retriever.search(
-            state["question"], TOP_K, regulations=state["regulations"] or None
+            state["search_query"], TOP_K, regulations=state["regulations"] or None
         )
         return {"chunks": chunks}
 
