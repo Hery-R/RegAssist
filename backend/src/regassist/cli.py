@@ -9,6 +9,10 @@ from typing import Annotated
 import typer
 
 from regassist import __version__
+from regassist.agent.graph import ask as run_agent
+from regassist.agent.graph import build_graph
+from regassist.agent.llm import build_llm
+from regassist.agent.tracing import init_tracing
 from regassist.config import get_settings
 from regassist.ingestion.pipeline import ingest as run_ingest
 from regassist.ingestion.pipeline import load_chunks
@@ -73,3 +77,18 @@ def search(
     for i, chunk in enumerate(results, start=1):
         typer.echo(f"{i}. [{chunk.id}] {chunk.citation} — {chunk.title or ''}")
         typer.echo(f"   {chunk.text[:200].replace(chr(10), ' ')}…\n")
+
+
+@app.command()
+def ask(question: str) -> None:
+    """Answer a question with cited articles, or refuse explicitly."""
+    s = get_settings()
+    langfuse = init_tracing(s)
+    graph = build_graph(build_llm(s), factory.build_retriever(s))
+    start = time.perf_counter()
+    answer = run_agent(graph, question)
+    langfuse.flush()  # traces are sent in the background: send them before the process exits
+    typer.echo(f"{answer.text}\n")
+    for c in answer.citations:
+        typer.echo(f"[{c.number}] {c.citation} — {c.url}")
+    typer.echo(f"\n({time.perf_counter() - start:.1f}s)")

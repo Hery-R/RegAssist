@@ -9,9 +9,12 @@ Assistant RAG agentique sur la réglementation européenne — **AI Act** (2024/
 Prérequis : Python 3.11+, [uv](https://docs.astral.sh/uv/), Docker, Node 20+.
 
 ```bash
-cp .env.example .env
+cp .env.example .env          # puis renseigner LLM_API_KEY (clé Groq gratuite)
 docker compose up -d qdrant
 cd backend
 uv sync
 uv run pytest
+uv run regassist ingest       # télécharge et découpe les 3 règlements (EUR-Lex)
+uv run regassist index        # calcule les vecteurs et remplit Qdrant (~30 min sur CPU)
+uv run regassist ask "Dans quel délai notifier une violation de données ?"
 ```
