@@ -52,7 +52,8 @@ FAITHFULNESS_PROMPT = """On te donne des extraits numérotés de règlements et 
 Découpe la réponse en affirmations factuelles distinctes, puis indique pour chacune si elle est \
 entièrement justifiée par les extraits (une affirmation vraie mais absente des extraits n'est \
 PAS justifiée).
-Réponds en JSON : {"claims": [{"claim": "...", "supported": true|false}]}"""
+Réponds en JSON, chaque affirmation résumée en 10 mots au plus :
+{"claims": [{"claim": "...", "supported": true|false}]}"""
 
 
 class GoldenItem(BaseModel):

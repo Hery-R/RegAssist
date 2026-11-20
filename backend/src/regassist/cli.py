@@ -122,8 +122,9 @@ def evaluate(
     try:
         added = evaluation.run(golden, results_path, run_item, limit)
         typer.echo(f"\n{added} new results saved in {results_path}")
-    except openai.RateLimitError:
-        typer.echo("\nGroq quota reached: results so far are saved. Run the command again later.")
+    except openai.RateLimitError as e:
+        typer.echo(f"\nGroq quota reached ({e.message})")
+        typer.echo("Results so far are saved. Run the command again later.")
 
     results = evaluation.load_results(results_path)
     models = f"réponse {s.llm_model}, contrôles {s.llm_fast_model}, juge {s.llm_judge_model}"
