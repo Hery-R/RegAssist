@@ -28,6 +28,13 @@ def test_answer_with_verified_citations(retriever: Retriever) -> None:
     assert "[1] RGPD, art. 17" in llm.calls[2]  # generation sees numbered passages
 
 
+def test_fullwidth_citations_from_gpt_oss_are_accepted(retriever: Retriever) -> None:
+    llm = ScriptedLLM(IN_SCOPE, {"relevant": [1]}, "Effacement【1】.", {"grounded": True})
+    answer = ask(build_graph(llm, retriever), QUESTION)
+    assert not answer.refused and answer.text == "Effacement[1]."
+    assert [c.number for c in answer.citations] == [1]
+
+
 def test_out_of_scope_question_is_refused_without_retrieval(retriever: Retriever) -> None:
     llm = ScriptedLLM({"in_scope": False})
     answer = ask(build_graph(llm, retriever), "recette de la tarte tatin")

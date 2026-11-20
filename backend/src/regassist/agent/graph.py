@@ -100,6 +100,11 @@ def passages(chunks: list[Chunk]) -> str:
     )
 
 
+def normalize_citations(text: str) -> str:
+    """gpt-oss sometimes cites as 【1】 (its training format) instead of [1]: unify to [1]."""
+    return re.sub(r"【\s*(\d+)\s*】", r"[\1]", text)
+
+
 def cited_numbers(text: str) -> set[int]:
     return {int(n) for n in re.findall(r"\[(\d+)\]", text)}
 
@@ -128,7 +133,7 @@ def build_graph(llm: LLM, retriever: Retriever) -> CompiledStateGraph[State, Non
 
     def generate(state: State) -> State:
         user = f"Extraits :\n\n{passages(state['chunks'])}\n\nQuestion : {state['question']}"
-        return {"answer": llm.complete(GENERATE_PROMPT, user)}
+        return {"answer": normalize_citations(llm.complete(GENERATE_PROMPT, user))}
 
     def check(state: State) -> State:
         valid = cited_numbers(state["answer"]) & set(range(1, len(state["chunks"]) + 1))

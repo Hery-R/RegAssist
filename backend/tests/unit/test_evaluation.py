@@ -123,7 +123,8 @@ def test_metrics() -> None:
     assert m.correct_refusals == 1.0 and m.wrong_refusals == 0.5
     assert (m.latency_p50, m.latency_p95) == (2.0, 4.0)
     assert compute_metrics(golden, results, "naive").hit_at_5 == 0.0
-    assert compute_metrics(golden, results, "hybrid").questions == 0
+    empty = compute_metrics(golden, results, "hybrid")
+    assert empty.questions == 0 and empty.hit_at_5 is None  # shown as "—", not 0%
 
 
 def _patch_cli(

@@ -27,6 +27,7 @@ from regassist.agent.graph import (
     State,
     answer_from,
     citations,
+    normalize_citations,
     passages,
 )
 from regassist.config import REPO_ROOT
@@ -124,7 +125,7 @@ def run_one(
         mode = Mode.NAIVE if config == "naive" else Mode.HYBRID
         retrieved = used = retriever.search(item.question, TOP_K, mode)
         user = f"Extraits :\n\n{passages(used)}\n\nQuestion : {item.question}"
-        text = llm.complete(GENERATE_PROMPT, user)
+        text = normalize_citations(llm.complete(GENERATE_PROMPT, user))
         refused, cited = False, [c.id for c in citations(text, used)]
     latency = time.perf_counter() - start
     return Result(
@@ -166,19 +167,21 @@ def run(
 
 
 class Metrics(BaseModel):
+    """None = nothing to measure yet (e.g. no out-of-scope question evaluated)."""
+
     questions: int
-    hit_at_5: float  # answerable questions with at least one reference chunk retrieved
-    recall_at_5: float  # share of reference chunks retrieved, averaged
-    citation_precision: float  # cited chunks that are reference chunks, averaged over answers
-    faithfulness: float  # RAGAS-style, averaged over answers the judge could score
-    correct_refusals: float  # out-of-scope questions that were refused
-    wrong_refusals: float  # answerable questions that were refused
-    latency_p50: float
-    latency_p95: float
+    hit_at_5: float | None  # answerable questions with at least one reference chunk retrieved
+    recall_at_5: float | None  # share of reference chunks retrieved, averaged
+    citation_precision: float | None  # cited chunks that are reference chunks, per answer
+    faithfulness: float | None  # RAGAS-style, averaged over answers the judge could score
+    correct_refusals: float | None  # out-of-scope questions that were refused
+    wrong_refusals: float | None  # answerable questions that were refused
+    latency_p50: float | None
+    latency_p95: float | None
 
 
-def _mean(values: list[float]) -> float:
-    return statistics.fmean(values) if values else 0.0
+def _mean(values: list[float]) -> float | None:
+    return statistics.fmean(values) if values else None
 
 
 def compute_metrics(golden: list[GoldenItem], results: list[Result], config: Config) -> Metrics:
@@ -187,7 +190,7 @@ def compute_metrics(golden: list[GoldenItem], results: list[Result], config: Con
     answerable = [(r, g) for r, g in rows if g.answerable]
     out_of_scope = [r for r, g in rows if not g.answerable]
     answered = [(r, g) for r, g in answerable if not r.refused]
-    latencies = sorted(r.latency_s for r, _ in rows) or [0.0]
+    latencies = sorted(r.latency_s for r, _ in rows)
 
     def found(ids: list[str], g: GoldenItem) -> int:
         return len(set(ids) & set(g.reference_chunks))
@@ -202,8 +205,8 @@ def compute_metrics(golden: list[GoldenItem], results: list[Result], config: Con
         faithfulness=_mean([r.faithfulness for r, _ in rows if r.faithfulness is not None]),
         correct_refusals=_mean([float(r.refused) for r in out_of_scope]),
         wrong_refusals=_mean([float(r.refused) for r, _ in answerable]),
-        latency_p50=latencies[len(latencies) // 2],
-        latency_p95=latencies[min(len(latencies) - 1, round(0.95 * (len(latencies) - 1)))],
+        latency_p50=latencies[len(latencies) // 2] if latencies else None,
+        latency_p95=latencies[round(0.95 * (len(latencies) - 1))] if latencies else None,
     )
 
 
@@ -233,7 +236,8 @@ def render_report(metrics: dict[Config, Metrics], total: int, models: str) -> st
         row("Questions évaluées", [f"{m.questions}/{total}" for m in metrics.values()]),
     ]
     for label, field, fmt in ROWS:
-        lines.append(row(label, [fmt.format(getattr(m, field)) for m in metrics.values()]))
+        values = [getattr(m, field) for m in metrics.values()]
+        lines.append(row(label, ["—" if v is None else fmt.format(v) for v in values]))
     return "\n".join([*lines, "", DEFINITIONS])
 
 

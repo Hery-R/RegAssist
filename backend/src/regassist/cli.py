@@ -130,6 +130,7 @@ def evaluate(
     models = f"réponse {s.llm_model}, contrôles {s.llm_fast_model}, juge {s.llm_judge_model}"
     metrics = evaluation.write_report(golden, results, evaluation.REPORT_PATH, models)
     typer.echo(evaluation.REPORT_PATH.read_text(encoding="utf-8").split("## Définitions")[0])
-    if min_faithfulness is not None and metrics["agentic"].faithfulness < min_faithfulness:
+    faithfulness = metrics["agentic"].faithfulness or 0.0  # nothing measured counts as failing
+    if min_faithfulness is not None and faithfulness < min_faithfulness:
         typer.echo(f"Agentic faithfulness below {min_faithfulness}")
         raise typer.Exit(1)
