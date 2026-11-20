@@ -17,18 +17,22 @@ if TYPE_CHECKING:
 
 
 class LLM(Protocol):
-    def complete(self, system: str, user: str, *, fast: bool = False) -> str: ...
+    def complete(self, system: str, user: str) -> str: ...
     def complete_json(self, system: str, user: str) -> dict[str, Any]: ...
 
 
 class OpenAICompatibleLLM:
-    def __init__(self, base_url: str, api_key: str, model: str, fast_model: str) -> None:
-        self.client = OpenAI(base_url=base_url, api_key=api_key, max_retries=3)
+    def __init__(
+        self, base_url: str, api_key: str, model: str, fast_model: str, max_retries: int = 3
+    ) -> None:
+        # Retries back off on HTTP 429 (per-minute quota), honouring Groq's retry-after header.
+        self.client = OpenAI(base_url=base_url, api_key=api_key, max_retries=max_retries)
         self.model = model
         self.fast_model = fast_model
 
-    def complete(self, system: str, user: str, *, fast: bool = False) -> str:
-        return self._chat(self.fast_model if fast else self.model, system, user, json_mode=False)
+    def complete(self, system: str, user: str) -> str:
+        """Strong model, plain text: writes the answer."""
+        return self._chat(self.model, system, user, json_mode=False)
 
     def complete_json(self, system: str, user: str) -> dict[str, Any]:
         """Fast model in JSON mode: the reply is guaranteed to parse as a JSON object."""
@@ -47,9 +51,20 @@ class OpenAICompatibleLLM:
         return response.choices[0].message.content or ""
 
 
-def build_llm(s: Settings) -> OpenAICompatibleLLM:
+def build_llm(s: Settings, max_retries: int = 3) -> OpenAICompatibleLLM:
+    return OpenAICompatibleLLM(
+        s.llm_base_url, _api_key(s), s.llm_model, s.llm_fast_model, max_retries
+    )
+
+
+def build_judge(s: Settings, max_retries: int = 3) -> OpenAICompatibleLLM:
+    """The evaluation judge: another model family than the one that writes the answers."""
+    return OpenAICompatibleLLM(
+        s.llm_base_url, _api_key(s), s.llm_judge_model, s.llm_judge_model, max_retries
+    )
+
+
+def _api_key(s: Settings) -> str:
     if s.llm_api_key is None or not s.llm_api_key.get_secret_value():
         raise RuntimeError("LLM_API_KEY is not set: add your Groq key to .env (see .env.example).")
-    return OpenAICompatibleLLM(
-        s.llm_base_url, s.llm_api_key.get_secret_value(), s.llm_model, s.llm_fast_model
-    )
+    return s.llm_api_key.get_secret_value()

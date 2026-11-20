@@ -1,7 +1,6 @@
 from typing import Any
 
 import pytest
-from qdrant_client import QdrantClient
 from typer.testing import CliRunner
 
 from regassist import cli
@@ -9,35 +8,7 @@ from regassist.agent.graph import NO_SOURCE, OUT_OF_SCOPE, UNGROUNDED, ask, buil
 from regassist.agent.llm import OpenAICompatibleLLM, build_llm
 from regassist.config import Settings
 from regassist.retrieval.retriever import Retriever
-from regassist.retrieval.store import ChunkStore
-from tests.unit.fakes import CORPUS, FakeDense, FakeSparse
-
-
-class ScriptedLLM:
-    """Returns pre-written replies in order and records every prompt it receives."""
-
-    def __init__(self, *replies: Any) -> None:
-        self.replies = list(replies)
-        self.calls: list[str] = []
-
-    def complete(self, system: str, user: str, *, fast: bool = False) -> str:
-        self.calls.append(user)
-        reply: str = self.replies.pop(0)
-        return reply
-
-    def complete_json(self, system: str, user: str) -> dict[str, Any]:
-        self.calls.append(user)
-        reply: dict[str, Any] = self.replies.pop(0)
-        return reply
-
-
-@pytest.fixture
-def retriever() -> Retriever:
-    store = ChunkStore(QdrantClient(":memory:"), "test")
-    store.recreate(FakeDense.dim)
-    store.index(CORPUS, FakeDense(), FakeSparse())
-    return Retriever(store, FakeDense(), FakeSparse())
-
+from tests.unit.fakes import ScriptedLLM
 
 QUESTION = "droit à l'effacement des données"
 IN_SCOPE = {"in_scope": True, "regulations": ["gdpr", "unknown"]}

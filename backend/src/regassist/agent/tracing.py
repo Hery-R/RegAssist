@@ -15,10 +15,10 @@ if TYPE_CHECKING:
     from regassist.config import Settings
 
 
-def init_tracing(s: Settings) -> Langfuse:
+def init_tracing(s: Settings, enabled: bool = True) -> Langfuse:
     """Create the process-wide Langfuse client that `@observe` and `langfuse.openai` use."""
     secret = s.langfuse_secret_key.get_secret_value() if s.langfuse_secret_key else None
-    enabled = bool(s.langfuse_public_key and secret)
+    enabled = enabled and bool(s.langfuse_public_key and secret)
     if not enabled:  # tracing is optional: silence the "no public_key" warnings of each step
         logging.getLogger("langfuse").setLevel(logging.ERROR + 1)
     return Langfuse(

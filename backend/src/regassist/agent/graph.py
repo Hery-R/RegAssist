@@ -163,19 +163,25 @@ def build_graph(llm: LLM, retriever: Retriever) -> CompiledStateGraph[State, Non
 @observe(name="ask", as_type="agent", capture_input=False, capture_output=False)
 def ask(graph: CompiledStateGraph[State, None, State, State], question: str) -> Answer:
     """Run the graph; the Langfuse trace records the question and the final answer."""
-    answer = _run(graph, question)
+    answer = answer_from(cast("State", graph.invoke({"question": question})))
     get_client().update_current_span(input=question, output=answer.model_dump())
     return answer
 
 
-def _run(graph: CompiledStateGraph[State, None, State, State], question: str) -> Answer:
-    state = cast("State", graph.invoke({"question": question}))
+def answer_from(state: State) -> Answer:
+    """Turn the graph's final state into the public answer: a refusal or a cited text."""
     if state.get("refusal"):
         return Answer(text=state["refusal"], citations=[], refused=True)
-    chunks = state["chunks"]
-    citations = []
-    for n in sorted(cited_numbers(state["answer"])):
-        if 1 <= n <= len(chunks):  # numbers the model invented are dropped
-            c = chunks[n - 1]
-            citations.append(Citation(number=n, id=c.id, citation=c.citation, url=c.url))
-    return Answer(text=state["answer"], citations=citations, refused=False)
+    return Answer(
+        text=state["answer"], citations=citations(state["answer"], state["chunks"]), refused=False
+    )
+
+
+def citations(text: str, chunks: list[Chunk]) -> list[Citation]:
+    """The [n] markers of `text` that point to one of `chunks`; invented numbers are dropped."""
+    return [
+        Citation(number=n, id=c.id, citation=c.citation, url=c.url)
+        for n in sorted(cited_numbers(text))
+        if 1 <= n <= len(chunks)
+        for c in [chunks[n - 1]]
+    ]

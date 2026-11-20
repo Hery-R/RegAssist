@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     llm_api_key: SecretStr | None = None
     llm_model: str = "openai/gpt-oss-120b"  # writes the answer
     llm_fast_model: str = "openai/gpt-oss-20b"  # routing and checks
+    llm_judge_model: str = "qwen/qwen3.8-27b"  # evaluation judge, another model family
 
     # Tracing is on only when both keys are set (EU cloud region by default).
     langfuse_public_key: str | None = None
