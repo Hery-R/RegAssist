@@ -7,6 +7,7 @@ from typer.testing import CliRunner
 from regassist.cli import app
 from regassist.retrieval import factory
 from regassist.retrieval.retriever import Mode, Retriever
+from regassist.retrieval.rrf import rrf
 from regassist.retrieval.store import ChunkStore, point_id
 from tests.unit.fakes import CORPUS, FakeDense, FakeSparse, ReverseReranker
 
@@ -43,12 +44,18 @@ def test_hybrid_search_fuses_and_filters(store: ChunkStore) -> None:
     assert [c.id for c in results] == ["dora:art-19"]
 
 
-def test_hybrid_search_applies_reranker(store: ChunkStore) -> None:
+def test_hybrid_search_fuses_the_reranker_as_a_third_vote(store: ChunkStore) -> None:
+    query = "notification d'une violation"
     reranker = ReverseReranker()
-    retriever = Retriever(store, FakeDense(), FakeSparse(), reranker)
-    results = retriever.search("notification d'une violation", top_k=2)
-    assert reranker.seen[0] == "gdpr:art-33"  # best fused candidate goes in first…
-    assert [c.id for c in results] == list(reversed(reranker.seen))[:2]  # …reranker decides
+    results = Retriever(store, FakeDense(), FakeSparse(), reranker).search(query, top_k=5)
+    dense = [c.id for c in store.search(FakeDense().embed_query(query), 20)]
+    bm25 = [c.id for c in store.search(FakeSparse().encode_query(query), 20)]
+
+    assert reranker.seen == [cid for cid, _ in rrf([dense, bm25])]  # candidates: dense+BM25 fusion
+    expected = [cid for cid, _ in rrf([dense, bm25, list(reversed(reranker.seen))])]
+    assert [c.id for c in results] == expected[:5]
+    # first for dense and BM25: one contrary vote is not enough to demote it
+    assert results[0].id == "gdpr:art-33"
 
 
 def test_cli_index_and_search(
