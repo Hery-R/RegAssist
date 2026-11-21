@@ -178,3 +178,13 @@ def test_cli_evaluate_stops_cleanly_on_quota(
     ran = CliRunner().invoke(cli.app, ["evaluate"])
     assert ran.exit_code == 0, ran.output
     assert "quota reached" in ran.output
+
+
+def test_report_keeps_the_hand_written_analysis(tmp_path: Path) -> None:
+    path = tmp_path / "report.md"
+    evaluation.write_report([ERASURE], [], path, "m")
+    analysis = "## Analyse\n\nÀ garder.\n"
+    path.write_text(path.read_text(encoding="utf-8") + "\n\n" + analysis, encoding="utf-8")
+    evaluation.write_report([ERASURE], [result("naive", "g01")], path, "m")
+    report = path.read_text(encoding="utf-8")
+    assert "| Questions évaluées | 1/1 |" in report and report.endswith("\n\n" + analysis)

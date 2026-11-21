@@ -273,6 +273,13 @@ extraits fournis au modèle, jugée par un modèle d'une autre famille en un seu
 def write_report(
     golden: list[GoldenItem], results: list[Result], path: Path, models: str
 ) -> dict[Config, Metrics]:
+    """Regenerate the tables, keeping the hand-written `## Analyse` section if there is one."""
     metrics = {c: compute_metrics(golden, results, c) for c in CONFIGS}
-    path.write_text(render_report(metrics, len(golden), models), encoding="utf-8")
+    old = path.read_text(encoding="utf-8") if path.exists() else ""
+    analysis = old[old.index(ANALYSIS) :] if ANALYSIS in old else ""
+    report = render_report(metrics, len(golden), models)
+    path.write_text(report + ("\n\n" + analysis if analysis else ""), encoding="utf-8")
     return metrics
+
+
+ANALYSIS = "## Analyse"

@@ -128,7 +128,9 @@ def evaluate(
         typer.echo("Results so far are saved. Run the command again later.")
 
     results = evaluation.load_results(results_path)
-    models = f"réponse {s.llm_model}, contrôles {s.llm_fast_model}, juge {s.llm_judge_model}"
+    models = (
+        f"réponse et vérification {s.llm_model}, tri {s.llm_fast_model}, juge {s.llm_judge_model}"
+    )
     metrics = evaluation.write_report(golden, results, evaluation.REPORT_PATH, models)
     typer.echo(evaluation.REPORT_PATH.read_text(encoding="utf-8").split("## Définitions")[0])
     faithfulness = metrics["agentic"].faithfulness or 0.0  # nothing measured counts as failing
