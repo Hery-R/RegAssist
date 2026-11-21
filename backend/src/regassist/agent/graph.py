@@ -101,7 +101,7 @@ def passages(chunks: list[Chunk]) -> str:
 
 
 def normalize_citations(text: str) -> str:
-    """gpt-oss sometimes cites as 【1】 (its training format) instead of [1]: unify to [1]."""
+    """Some models (gpt-oss) cite as 【1】 instead of [1]: unify to [1]."""
     return re.sub(r"【\s*(\d+)\s*】", r"[\1]", text)
 
 

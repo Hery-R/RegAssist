@@ -1,4 +1,4 @@
-"""Chat model access through any OpenAI-compatible API (Groq by default).
+"""Chat model access through any OpenAI-compatible API (NVIDIA NIM by default).
 
 Two models: a strong one writes the answer, a fast one routes and checks.
 The `LLM` Protocol lets tests use a scripted fake instead of the network.
@@ -30,14 +30,18 @@ class OpenAICompatibleLLM:
         fast_model: str,
         max_retries: int = 3,
         max_tokens: int | None = None,
-        reasoning_effort: Literal["none", "low"] = "low",
+        reasoning_effort: Literal["low"] | None = "low",
     ) -> None:
-        # Retries back off on HTTP 429 (per-minute quota), honouring Groq's retry-after header.
-        self.client = OpenAI(base_url=base_url, api_key=api_key, max_retries=max_retries)
+        # Retries back off on HTTP 429 (per-minute quota) and on timeouts: shared free
+        # endpoints sometimes queue a request for minutes.
+        self.client = OpenAI(
+            base_url=base_url, api_key=api_key, max_retries=max_retries, timeout=120
+        )
         self.model = model
         self.fast_model = fast_model
         self.max_tokens = max_tokens  # some free-tier models cap output tokens per minute
-        # Reasoning models think before answering; those hidden tokens count in the quota.
+        # Reasoning models think before answering; None leaves the parameter out for the
+        # models that reject it.
         self.reasoning_effort = reasoning_effort
 
     def complete(self, system: str, user: str) -> str:
@@ -51,13 +55,16 @@ class OpenAICompatibleLLM:
         return result
 
     def _chat(self, model: str, system: str, user: str, *, json_mode: bool) -> str:
+        extra: dict[str, Any] = {}
+        if self.reasoning_effort is not None:
+            extra["reasoning_effort"] = self.reasoning_effort
         response = self.client.chat.completions.create(
             model=model,
             messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
             temperature=0,
-            reasoning_effort=self.reasoning_effort,
             response_format={"type": "json_object"} if json_mode else {"type": "text"},
             max_tokens=self.max_tokens,
+            **extra,
         )
         return response.choices[0].message.content or ""
 
@@ -71,9 +78,8 @@ def build_llm(s: Settings, max_retries: int = 3) -> OpenAICompatibleLLM:
 def build_judge(s: Settings, max_retries: int = 3) -> OpenAICompatibleLLM:
     """The evaluation judge: another model family than the one that writes the answers.
 
-    Groq's free tier caps Qwen at 1,000 output tokens per minute and rejects any request
-    reserving more. With reasoning on, Qwen spent ~500 tokens thinking and its JSON got cut
-    off; ticking "supported or not" needs no reasoning (~350 tokens).
+    MiniMax judges Nemotron's answers. It rejects no parameter but needs no reasoning
+    setting; 900 tokens is ample for a list of short claims.
     """
     return OpenAICompatibleLLM(
         s.llm_base_url,
@@ -82,11 +88,13 @@ def build_judge(s: Settings, max_retries: int = 3) -> OpenAICompatibleLLM:
         s.llm_judge_model,
         max_retries,
         max_tokens=900,
-        reasoning_effort="none",
+        reasoning_effort=None,
     )
 
 
 def _api_key(s: Settings) -> str:
     if s.llm_api_key is None or not s.llm_api_key.get_secret_value():
-        raise RuntimeError("LLM_API_KEY is not set: add your Groq key to .env (see .env.example).")
+        raise RuntimeError(
+            "LLM_API_KEY is not set: add your NVIDIA NIM key to .env (see .env.example)."
+        )
     return s.llm_api_key.get_secret_value()

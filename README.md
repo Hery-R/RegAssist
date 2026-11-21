@@ -9,7 +9,7 @@ Assistant RAG agentique sur la réglementation européenne — **AI Act** (2024/
 Prérequis : Python 3.11+, [uv](https://docs.astral.sh/uv/), Docker, Node 20+.
 
 ```bash
-cp .env.example .env          # puis renseigner LLM_API_KEY (clé Groq gratuite)
+cp .env.example .env          # puis renseigner LLM_API_KEY (clé NVIDIA NIM gratuite)
 docker compose up -d qdrant
 cd backend
 uv sync
