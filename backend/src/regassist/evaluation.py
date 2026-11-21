@@ -16,7 +16,9 @@ from __future__ import annotations
 
 import statistics
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date
+from threading import Lock
 from typing import TYPE_CHECKING, Literal, cast
 
 from pydantic import BaseModel
@@ -145,25 +147,37 @@ def run(
     results_path: Path,
     run_item: Callable[[Config, GoldenItem], Result],
     limit: int | None = None,
+    workers: int = 1,
 ) -> int:
     """Evaluate what is missing, question by question (all configs), appending each result.
 
-    Returns how many results were added. Errors (e.g. daily quota reached) propagate after
-    everything already computed has been saved.
+    `workers` questions run at the same time: each call mostly waits for the LLM API, so
+    threads overlap those waits. Returns how many results were added. Errors (e.g. quota
+    reached) propagate after everything already computed has been saved.
     """
     done = {(r.config, r.id) for r in load_results(results_path)}
     todo = [item for item in golden if any((c, item.id) not in done for c in CONFIGS)]
-    added = 0
     results_path.parent.mkdir(parents=True, exist_ok=True)
-    for item in todo[:limit]:
+    lock = Lock()  # one writer at a time, so lines never interleave
+
+    def evaluate_question(item: GoldenItem) -> int:
+        added = 0
         for config in CONFIGS:
             if (config, item.id) in done:
                 continue
             result = run_item(config, item)
-            with results_path.open("a", encoding="utf-8") as f:
+            with lock, results_path.open("a", encoding="utf-8") as f:
                 f.write(result.model_dump_json() + "\n")
             added += 1
-    return added
+        return added
+
+    with ThreadPoolExecutor(workers) as pool:
+        futures = [pool.submit(evaluate_question, item) for item in todo[:limit]]
+        try:
+            return sum(f.result() for f in as_completed(futures))
+        except BaseException:  # error or Ctrl+C: start nothing new, let running ones finish
+            pool.shutdown(cancel_futures=True)
+            raise
 
 
 class Metrics(BaseModel):

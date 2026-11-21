@@ -92,6 +92,16 @@ def test_run_appends_and_resumes(tmp_path: Path) -> None:
     assert len(evaluation.load_results(path)) == 6 and len(set(seen)) == 6
 
 
+def test_run_evaluates_questions_in_parallel(tmp_path: Path) -> None:
+    path = tmp_path / "results.jsonl"
+    golden = [item(f"g{i:02}", "q", []) for i in range(8)]
+    assert evaluation.run(golden, path, lambda c, it: result(c, it.id), workers=4) == 24
+    results = evaluation.load_results(path)  # every line parses: writes never interleaved
+    assert {(r.config, r.id) for r in results} == {
+        (c, g.id) for c in evaluation.CONFIGS for g in golden
+    }
+
+
 def test_run_keeps_results_computed_before_an_error(tmp_path: Path) -> None:
     path = tmp_path / "results.jsonl"
 

@@ -103,6 +103,7 @@ def evaluate(
     min_faithfulness: Annotated[
         float | None, typer.Option(help="Exit with code 1 if agentic faithfulness is lower.")
     ] = None,
+    workers: Annotated[int, typer.Option(help="Questions evaluated at the same time.")] = 4,
 ) -> None:
     """Run the golden set on naive / hybrid / agentic (resumable) and write eval/report.md."""
     s = get_settings()
@@ -120,7 +121,7 @@ def evaluate(
         return result
 
     try:
-        added = evaluation.run(golden, results_path, run_item, limit)
+        added = evaluation.run(golden, results_path, run_item, limit, workers)
         typer.echo(f"\n{added} new results saved in {results_path}")
     except openai.RateLimitError as e:
         typer.echo(f"\nLLM quota reached ({e.message})")
