@@ -3,6 +3,7 @@
 import math
 import re
 import zlib
+from typing import Any
 
 from qdrant_client import models
 
@@ -81,3 +82,23 @@ CORPUS = [
     ),
     chunk("dora:art-19", "notification des incidents majeurs liés aux TIC", "dora"),
 ]
+
+
+class ScriptedLLM:
+    """Returns pre-written replies in order and records every prompt it receives."""
+
+    def __init__(self, *replies: Any) -> None:
+        self.replies = list(replies)
+        self.calls: list[str] = []
+        self.strong: list[bool] = []  # model choice of each JSON call
+
+    def complete(self, system: str, user: str) -> str:
+        self.calls.append(user)
+        reply: str = self.replies.pop(0)
+        return reply
+
+    def complete_json(self, system: str, user: str, *, strong: bool = False) -> dict[str, Any]:
+        self.calls.append(user)
+        self.strong.append(strong)
+        reply: dict[str, Any] = self.replies.pop(0)
+        return reply

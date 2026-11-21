@@ -100,6 +100,11 @@ def passages(chunks: list[Chunk]) -> str:
     )
 
 
+def normalize_citations(text: str) -> str:
+    """Some models (gpt-oss) cite as 【1】 instead of [1]: unify to [1]."""
+    return re.sub(r"【\s*(\d+)\s*】", r"[\1]", text)
+
+
 def cited_numbers(text: str) -> set[int]:
     return {int(n) for n in re.findall(r"\[(\d+)\]", text)}
 
@@ -128,14 +133,15 @@ def build_graph(llm: LLM, retriever: Retriever) -> CompiledStateGraph[State, Non
 
     def generate(state: State) -> State:
         user = f"Extraits :\n\n{passages(state['chunks'])}\n\nQuestion : {state['question']}"
-        return {"answer": llm.complete(GENERATE_PROMPT, user)}
+        return {"answer": normalize_citations(llm.complete(GENERATE_PROMPT, user))}
 
     def check(state: State) -> State:
         valid = cited_numbers(state["answer"]) & set(range(1, len(state["chunks"]) + 1))
         if not valid:  # an answer citing nothing (or only invented numbers) is not grounded
             return {"refusal": UNGROUNDED}
         user = f"Extraits :\n\n{passages(state['chunks'])}\n\nRéponse :\n{state['answer']}"
-        grounded = llm.complete_json(CHECK_PROMPT, user).get("grounded", False)
+        # The strong model checks: the fast one flip-flopped on the same answer (phase 4).
+        grounded = llm.complete_json(CHECK_PROMPT, user, strong=True).get("grounded", False)
         return {} if grounded else {"refusal": UNGROUNDED}
 
     def stop_if_refused(next_node: str) -> Callable[[State], str]:
@@ -163,19 +169,25 @@ def build_graph(llm: LLM, retriever: Retriever) -> CompiledStateGraph[State, Non
 @observe(name="ask", as_type="agent", capture_input=False, capture_output=False)
 def ask(graph: CompiledStateGraph[State, None, State, State], question: str) -> Answer:
     """Run the graph; the Langfuse trace records the question and the final answer."""
-    answer = _run(graph, question)
+    answer = answer_from(cast("State", graph.invoke({"question": question})))
     get_client().update_current_span(input=question, output=answer.model_dump())
     return answer
 
 
-def _run(graph: CompiledStateGraph[State, None, State, State], question: str) -> Answer:
-    state = cast("State", graph.invoke({"question": question}))
+def answer_from(state: State) -> Answer:
+    """Turn the graph's final state into the public answer: a refusal or a cited text."""
     if state.get("refusal"):
         return Answer(text=state["refusal"], citations=[], refused=True)
-    chunks = state["chunks"]
-    citations = []
-    for n in sorted(cited_numbers(state["answer"])):
-        if 1 <= n <= len(chunks):  # numbers the model invented are dropped
-            c = chunks[n - 1]
-            citations.append(Citation(number=n, id=c.id, citation=c.citation, url=c.url))
-    return Answer(text=state["answer"], citations=citations, refused=False)
+    return Answer(
+        text=state["answer"], citations=citations(state["answer"], state["chunks"]), refused=False
+    )
+
+
+def citations(text: str, chunks: list[Chunk]) -> list[Citation]:
+    """The [n] markers of `text` that point to one of `chunks`; invented numbers are dropped."""
+    return [
+        Citation(number=n, id=c.id, citation=c.citation, url=c.url)
+        for n in sorted(cited_numbers(text))
+        if 1 <= n <= len(chunks)
+        for c in [chunks[n - 1]]
+    ]

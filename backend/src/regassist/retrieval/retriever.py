@@ -1,7 +1,11 @@
 """Retrieval strategies compared in the evaluation.
 
 naive   dense search only
-hybrid  dense ∥ BM25 -> RRF fusion -> cross-encoder rerank
+hybrid  dense ∥ BM25 -> RRF -> 20 candidates -> cross-encoder -> RRF of the three rankings
+
+The cross-encoder votes instead of having the last word: on the golden set, letting it
+reorder alone dropped hit@5 from 85% to 81% (it reads 600 chars, long articles lose their
+point), while fusing its ranking with dense and BM25 raised it to 87%.
 """
 
 from __future__ import annotations
@@ -54,9 +58,9 @@ class Retriever:
             self.sparse.encode_query(query), self.CANDIDATES, regulations
         )
         by_id = {c.id: c for c in dense_hits + sparse_hits}
-        fused = rrf([[c.id for c in dense_hits], [c.id for c in sparse_hits]])
-        candidates = [by_id[cid] for cid, _ in fused[: self.CANDIDATES]]
-
-        if self.reranker is None:
-            return candidates[:top_k]
-        return self.reranker.rerank(query, candidates, top_k)
+        rankings = [[c.id for c in dense_hits], [c.id for c in sparse_hits]]
+        if self.reranker is not None:
+            candidates = [by_id[cid] for cid, _ in rrf(rankings)[: self.CANDIDATES]]
+            reranked = self.reranker.rerank(query, candidates, self.CANDIDATES)
+            rankings.append([c.id for c in reranked])  # third vote
+        return [by_id[cid] for cid, _ in rrf(rankings)[:top_k]]

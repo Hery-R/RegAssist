@@ -6,12 +6,13 @@ import time
 from collections import Counter
 from typing import Annotated
 
+import openai
 import typer
 
-from regassist import __version__
+from regassist import __version__, evaluation
 from regassist.agent.graph import ask as run_agent
 from regassist.agent.graph import build_graph
-from regassist.agent.llm import build_llm
+from regassist.agent.llm import build_judge, build_llm
 from regassist.agent.tracing import init_tracing
 from regassist.config import get_settings
 from regassist.ingestion.pipeline import ingest as run_ingest
@@ -92,3 +93,47 @@ def ask(question: str) -> None:
     for c in answer.citations:
         typer.echo(f"[{c.number}] {c.citation} — {c.url}")
     typer.echo(f"\n({time.perf_counter() - start:.1f}s)")
+
+
+@app.command()
+def evaluate(
+    limit: Annotated[
+        int | None, typer.Option(help="Evaluate at most N new questions (all 3 configs each).")
+    ] = None,
+    min_faithfulness: Annotated[
+        float | None, typer.Option(help="Exit with code 1 if agentic faithfulness is lower.")
+    ] = None,
+    workers: Annotated[int, typer.Option(help="Questions evaluated at the same time.")] = 4,
+) -> None:
+    """Run the golden set on naive / hybrid / agentic (resumable) and write eval/report.md."""
+    s = get_settings()
+    init_tracing(s, enabled=False)  # 180 runs would flood the traces
+    golden = evaluation.load_golden(evaluation.GOLDEN_PATH)
+    results_path = s.data_dir / "eval" / "results.jsonl"
+    llm, judge = build_llm(s, max_retries=8), build_judge(s, max_retries=8)
+    retriever = factory.build_retriever(s)
+    graph = build_graph(llm, retriever)
+
+    def run_item(config: evaluation.Config, item: evaluation.GoldenItem) -> evaluation.Result:
+        result = evaluation.run_one(config, item, llm, retriever, graph, judge)
+        status = "refus" if result.refused else f"faithfulness {result.faithfulness}"
+        typer.echo(f"{item.id} {config:8} {result.latency_s:5.1f}s  {status}")
+        return result
+
+    try:
+        added = evaluation.run(golden, results_path, run_item, limit, workers)
+        typer.echo(f"\n{added} new results saved in {results_path}")
+    except openai.RateLimitError as e:
+        typer.echo(f"\nLLM quota reached ({e.message})")
+        typer.echo("Results so far are saved. Run the command again later.")
+
+    results = evaluation.load_results(results_path)
+    models = (
+        f"réponse et vérification {s.llm_model}, tri {s.llm_fast_model}, juge {s.llm_judge_model}"
+    )
+    metrics = evaluation.write_report(golden, results, evaluation.REPORT_PATH, models)
+    typer.echo(evaluation.REPORT_PATH.read_text(encoding="utf-8").split("## Définitions")[0])
+    faithfulness = metrics["agentic"].faithfulness or 0.0  # nothing measured counts as failing
+    if min_faithfulness is not None and faithfulness < min_faithfulness:
+        typer.echo(f"Agentic faithfulness below {min_faithfulness}")
+        raise typer.Exit(1)

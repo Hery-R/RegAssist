@@ -23,7 +23,18 @@ Il nous faut donc une recherche dense **et** lexicale, des filtres par règlemen
   - `dense` : `google/embeddinggemma-300m` calculé **en local** (fastembed, ONNX), 768 dimensions, cosinus ;
   - `bm25` : vecteur sparse BM25 en français (fastembed `Qdrant/bm25`, racinisation et mots vides), `modifier=IDF`.
 - **Fusion RRF (k = 60) codée côté application**, et non avec la fusion intégrée de Qdrant, pour garder l'algorithme explicite et testé unitairement.
-- Les 20 meilleurs candidats fusionnés sont **reranker** par un cross-encoder (`jinaai/jina-reranker-v2-base-multilingual`, ONNX via fastembed, sans PyTorch). Mesuré sur CPU : `bge-reranker-v2-m3-int8` mettait 32 s par requête ; jina, avec des textes coupés à 600 caractères et traités un par un, environ 3,5 s.
+- Les 20 meilleurs candidats fusionnés sont classés par un cross-encoder (`jinaai/jina-reranker-v2-base-multilingual`, ONNX via fastembed, sans PyTorch). Ce classement est **fusionné par RRF avec les deux autres comme un 3ᵉ vote**, au lieu de décider seul (voir ci-dessous). Mesuré sur CPU : `bge-reranker-v2-m3-int8` mettait 32 s par requête ; jina, avec des textes coupés à 600 caractères et traités un par un, environ 3,5 s.
+
+### Mesure sur le golden set (phase 4, 54 questions couvertes, recherche seule)
+| Méthode | Hit@5 | Recall@5 |
+|---|---|---|
+| Dense seul | 81 % | 80 % |
+| BM25 seul | 69 % | 65 % |
+| RRF dense + BM25 | 85 % | 82 % |
+| RRF puis reranker (dernier mot) | 81 % | 80 % |
+| **RRF dense + BM25 + reranker (3ᵉ vote)** | **87 %** | **84 %** |
+
+La bonne réponse figure parmi les 20 candidats dans 96 % des cas, mais le reranker seul n'en garde que 81 % dans son top 5 : il ne lit que 600 caractères, et les articles longs (AI Act art. 5 §1, 5 400 caractères) perdent le point qui répond. Lire le texte complet corrige ces cas, mais coûte 10 à 17 s par requête. En 3ᵉ vote, il départage sans pouvoir éliminer seul ce que le dense et BM25 classent haut. L'écart 85 % → 87 % ne représente qu'une question nette sur 54 : c'est un gain modeste, mais c'est la seule configuration où le reranker apporte quelque chose.
 - Le payload contient le chunk complet : la recherche renvoie directement de quoi citer, sans base secondaire.
 
 ### Choix du modèle d'embedding
@@ -42,5 +53,6 @@ embeddinggemma-300m est retenu : récent, bien classé sur les benchmarks multil
 - \+ Une seule source de vérité pour le dense et le lexical : aucun index BM25 à synchroniser.
 - \+ Tests rapides et hors ligne grâce à `QdrantClient(":memory:")`.
 - \+ Le mode `naive` (dense seul) reste disponible pour la comparaison en évaluation.
-- − Le reranker ajoute environ 3,5 s de latence CPU par requête ; son apport réel sera mesuré en phase 4 (naïf vs hybride).
+- − Le reranker ajoute environ 3,5 s de latence CPU par requête, pour un gain mesuré modeste (+2 points de hit@5).
+- − Les paragraphes très longs restent mal représentés. Les découper par point (a, b, c…) aiderait, mais changerait les identifiants des morceaux et donc les références du golden set.
 - − Le free tier Qdrant Cloud (1 Go) suffit largement pour environ 2 000 chunks × 768 floats, mais pas pour un corpus 100 fois plus grand.

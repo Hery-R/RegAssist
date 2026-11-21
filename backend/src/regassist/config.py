@@ -21,11 +21,12 @@ class Settings(BaseSettings):
     embedding_model: str = "google/embeddinggemma-300m"
     reranker_model: str = "jinaai/jina-reranker-v2-base-multilingual"
 
-    # Any OpenAI-compatible chat API; defaults to Groq's free tier.
-    llm_base_url: str = "https://api.groq.com/openai/v1"
+    # Any OpenAI-compatible chat API; defaults to NVIDIA NIM's free developer tier.
+    llm_base_url: str = "https://integrate.api.nvidia.com/v1"
     llm_api_key: SecretStr | None = None
-    llm_model: str = "openai/gpt-oss-120b"  # writes the answer
-    llm_fast_model: str = "openai/gpt-oss-20b"  # routing and checks
+    llm_model: str = "nvidia/nemotron-3-ultra-550b-a55b"  # writes the answer
+    llm_fast_model: str = "nvidia/nemotron-3.5-lightning-30b-a3b"  # routing and checks
+    llm_judge_model: str = "minimaxai/minimax-m3.1-flash"  # evaluation judge, another model family
 
     # Tracing is on only when both keys are set (EU cloud region by default).
     langfuse_public_key: str | None = None
