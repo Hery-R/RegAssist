@@ -140,7 +140,8 @@ def build_graph(llm: LLM, retriever: Retriever) -> CompiledStateGraph[State, Non
         if not valid:  # an answer citing nothing (or only invented numbers) is not grounded
             return {"refusal": UNGROUNDED}
         user = f"Extraits :\n\n{passages(state['chunks'])}\n\nRéponse :\n{state['answer']}"
-        grounded = llm.complete_json(CHECK_PROMPT, user).get("grounded", False)
+        # The strong model checks: the fast one flip-flopped on the same answer (phase 4).
+        grounded = llm.complete_json(CHECK_PROMPT, user, strong=True).get("grounded", False)
         return {} if grounded else {"refusal": UNGROUNDED}
 
     def stop_if_refused(next_node: str) -> Callable[[State], str]:

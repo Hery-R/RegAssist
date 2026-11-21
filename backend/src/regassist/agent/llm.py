@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 
 class LLM(Protocol):
     def complete(self, system: str, user: str) -> str: ...
-    def complete_json(self, system: str, user: str) -> dict[str, Any]: ...
+    def complete_json(self, system: str, user: str, *, strong: bool = False) -> dict[str, Any]: ...
 
 
 class OpenAICompatibleLLM:
@@ -48,14 +48,15 @@ class OpenAICompatibleLLM:
         """Strong model, plain text: writes the answer."""
         return self._chat(self.model, system, user, json_mode=False)
 
-    def complete_json(self, system: str, user: str) -> dict[str, Any]:
-        """Fast model in JSON mode, asked once more if the JSON comes back broken.
+    def complete_json(self, system: str, user: str, *, strong: bool = False) -> dict[str, Any]:
+        """JSON mode (fast model unless `strong`), asked once more if the JSON comes back broken.
 
         JSON mode is a strong hint, not a guarantee: some providers return a truncated or
         malformed object now and then.
         """
         for attempt in range(2):
-            reply = self._chat(self.fast_model, system, user, json_mode=True)
+            model = self.model if strong else self.fast_model
+            reply = self._chat(model, system, user, json_mode=True)
             try:
                 result: dict[str, Any] = json.loads(reply)
                 return result

@@ -90,13 +90,15 @@ class ScriptedLLM:
     def __init__(self, *replies: Any) -> None:
         self.replies = list(replies)
         self.calls: list[str] = []
+        self.strong: list[bool] = []  # model choice of each JSON call
 
     def complete(self, system: str, user: str) -> str:
         self.calls.append(user)
         reply: str = self.replies.pop(0)
         return reply
 
-    def complete_json(self, system: str, user: str) -> dict[str, Any]:
+    def complete_json(self, system: str, user: str, *, strong: bool = False) -> dict[str, Any]:
         self.calls.append(user)
+        self.strong.append(strong)
         reply: dict[str, Any] = self.replies.pop(0)
         return reply

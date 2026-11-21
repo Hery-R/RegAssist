@@ -27,6 +27,7 @@ def test_answer_with_verified_citations(retriever: Retriever) -> None:
     assert not answer.refused
     assert [(c.number, c.id) for c in answer.citations] == [(1, "gdpr:art-17")]
     assert "[1] RGPD, art. 17" in llm.calls[2]  # generation sees numbered passages
+    assert llm.strong == [False, False, True]  # route, grade: fast model; check: strong
 
 
 def test_fullwidth_citations_from_gpt_oss_are_accepted(retriever: Retriever) -> None:
@@ -98,7 +99,8 @@ def test_openai_compatible_llm_calls_the_right_models(monkeypatch: pytest.Monkey
     monkeypatch.setattr(llm.client.chat.completions, "create", fake_create)
     assert llm.complete("sys", "hi") == '{"ok": true}'
     assert llm.complete_json("sys", "hi") == {"ok": True}
-    assert [s["model"] for s in sent] == ["big", "small"]
+    assert llm.complete_json("sys", "hi", strong=True) == {"ok": True}
+    assert [s["model"] for s in sent] == ["big", "small", "big"]
     assert sent[1]["response_format"] == {"type": "json_object"}
 
 
