@@ -1,3 +1,4 @@
+import json
 from typing import Any
 
 import pytest
@@ -99,6 +100,17 @@ def test_openai_compatible_llm_calls_the_right_models(monkeypatch: pytest.Monkey
     assert llm.complete_json("sys", "hi") == {"ok": True}
     assert [s["model"] for s in sent] == ["big", "small"]
     assert sent[1]["response_format"] == {"type": "json_object"}
+
+
+def test_complete_json_asks_again_when_the_json_is_broken(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    llm = OpenAICompatibleLLM("http://test", "key", "big", "small")
+    replies = ['{"claims": [{"claim', '{"ok": true}', '{"claims', "{"]
+    monkeypatch.setattr(llm, "_chat", lambda *_a, **_k: replies.pop(0))
+    assert llm.complete_json("sys", "hi") == {"ok": True}  # truncated, then fine
+    with pytest.raises(json.JSONDecodeError):
+        llm.complete_json("sys", "hi")  # broken twice: the error surfaces
 
 
 def test_cli_ask(monkeypatch: pytest.MonkeyPatch, retriever: Retriever) -> None:

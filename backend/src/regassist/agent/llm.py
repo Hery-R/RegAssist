@@ -49,10 +49,20 @@ class OpenAICompatibleLLM:
         return self._chat(self.model, system, user, json_mode=False)
 
     def complete_json(self, system: str, user: str) -> dict[str, Any]:
-        """Fast model in JSON mode: the reply is guaranteed to parse as a JSON object."""
-        reply = self._chat(self.fast_model, system, user, json_mode=True)
-        result: dict[str, Any] = json.loads(reply)
-        return result
+        """Fast model in JSON mode, asked once more if the JSON comes back broken.
+
+        JSON mode is a strong hint, not a guarantee: some providers return a truncated or
+        malformed object now and then.
+        """
+        for attempt in range(2):
+            reply = self._chat(self.fast_model, system, user, json_mode=True)
+            try:
+                result: dict[str, Any] = json.loads(reply)
+                return result
+            except json.JSONDecodeError:
+                if attempt == 1:
+                    raise
+        raise AssertionError("unreachable")
 
     def _chat(self, model: str, system: str, user: str, *, json_mode: bool) -> str:
         extra: dict[str, Any] = {}
@@ -78,8 +88,8 @@ def build_llm(s: Settings, max_retries: int = 3) -> OpenAICompatibleLLM:
 def build_judge(s: Settings, max_retries: int = 3) -> OpenAICompatibleLLM:
     """The evaluation judge: another model family than the one that writes the answers.
 
-    MiniMax judges Nemotron's answers. It rejects no parameter but needs no reasoning
-    setting; 900 tokens is ample for a list of short claims.
+    MiniMax judges Nemotron's answers, with no reasoning setting. A long answer (3,800
+    characters) took ~670 output tokens: 900 cut some off mid-JSON, 2,000 leaves room.
     """
     return OpenAICompatibleLLM(
         s.llm_base_url,
@@ -87,7 +97,7 @@ def build_judge(s: Settings, max_retries: int = 3) -> OpenAICompatibleLLM:
         s.llm_judge_model,
         s.llm_judge_model,
         max_retries,
-        max_tokens=900,
+        max_tokens=2000,
         reasoning_effort=None,
     )
 
