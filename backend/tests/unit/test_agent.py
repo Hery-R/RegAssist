@@ -1,3 +1,5 @@
+"""Tests de l'agent LangGraph avec un faux LLM scripté (aucun appel réseau)."""
+
 import json
 from typing import Any
 
@@ -19,15 +21,15 @@ def test_answer_with_verified_citations(retriever: Retriever) -> None:
     llm = ScriptedLLM(
         IN_SCOPE,
         {"relevant": [1]},
-        "La personne peut obtenir l'effacement [1]. Voir aussi [7].",  # [7] does not exist
+        "La personne peut obtenir l'effacement [1]. Voir aussi [7].",  # [7] n'existe pas
         {"grounded": True},
     )
     answer = ask(build_graph(llm, retriever), QUESTION)
 
     assert not answer.refused
     assert [(c.number, c.id) for c in answer.citations] == [(1, "gdpr:art-17")]
-    assert "[1] RGPD, art. 17" in llm.calls[2]  # generation sees numbered passages
-    assert llm.strong == [False, False, True]  # route, grade: fast model; check: strong
+    assert "[1] RGPD, art. 17" in llm.calls[2]  # la rédaction voit les extraits numérotés
+    assert llm.strong == [False, False, True]  # route, grade : modèle rapide ; check : grand
 
 
 def test_fullwidth_citations_from_gpt_oss_are_accepted(retriever: Retriever) -> None:
@@ -53,7 +55,7 @@ def test_no_relevant_passage_is_refused(retriever: Retriever) -> None:
 @pytest.mark.parametrize(
     ("generated", "replies_left"),
     [
-        ("Une réponse sans aucune citation.", []),  # refused before asking the checker
+        ("Une réponse sans aucune citation.", []),  # refusé avant même d'appeler la vérification
         ("Une réponse citée [1].", [{"grounded": False}]),
     ],
 )
@@ -76,7 +78,7 @@ def test_retrieval_uses_the_rewritten_query(retriever: Retriever) -> None:
     route = {"in_scope": True, "regulations": [], "query": "portabilité des données"}
     llm = ScriptedLLM(route, {"relevant": []})
     ask(build_graph(llm, retriever), "puis-je récupérer mes infos chez un autre fournisseur ?")
-    assert "[1] RGPD, art. 20" in llm.calls[1]  # best passage comes from the rewritten query
+    assert "[1] RGPD, art. 20" in llm.calls[1]  # le meilleur extrait vient de la requête reformulée
 
 
 def test_build_llm_requires_a_key() -> None:
@@ -110,9 +112,9 @@ def test_complete_json_asks_again_when_the_json_is_broken(
     llm = OpenAICompatibleLLM("http://test", "key", "big", "small")
     replies = ['{"claims": [{"claim', '{"ok": true}', '{"claims', "{"]
     monkeypatch.setattr(llm, "_chat", lambda *_a, **_k: replies.pop(0))
-    assert llm.complete_json("sys", "hi") == {"ok": True}  # truncated, then fine
+    assert llm.complete_json("sys", "hi") == {"ok": True}  # tronqué, puis correct
     with pytest.raises(json.JSONDecodeError):
-        llm.complete_json("sys", "hi")  # broken twice: the error surfaces
+        llm.complete_json("sys", "hi")  # cassé deux fois : l'erreur remonte
 
 
 def test_cli_ask(monkeypatch: pytest.MonkeyPatch, retriever: Retriever) -> None:

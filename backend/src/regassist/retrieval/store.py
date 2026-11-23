@@ -1,4 +1,4 @@
-"""Qdrant collection holding every chunk with a dense and a sparse (BM25) vector."""
+"""Collection Qdrant : chaque morceau y a un vecteur dense et un vecteur sparse (BM25)."""
 
 from __future__ import annotations
 
@@ -12,22 +12,25 @@ from regassist.ingestion.models import Chunk
 if TYPE_CHECKING:
     from regassist.retrieval.encoders import DenseEncoder, SparseEncoder
 
+# Noms des deux vecteurs stockés dans chaque point Qdrant.
 DENSE = "dense"
 SPARSE = "bm25"
 
 
 def point_id(chunk_id: str) -> str:
-    """Qdrant ids must be ints or UUIDs: derive a stable UUID from 'gdpr:art-17:1'."""
-    return str(uuid.uuid5(uuid.NAMESPACE_URL, chunk_id))
+    """Qdrant exige un entier ou un UUID : on dérive un UUID stable de « gdpr:art-17:1 »."""
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, chunk_id))  # même id -> toujours le même UUID
 
 
 class ChunkStore:
+    """Écriture et recherche dans la collection Qdrant."""
+
     def __init__(self, client: QdrantClient, collection: str) -> None:
         self.client = client
         self.collection = collection
 
     def recreate(self, dense_dim: int) -> None:
-        """Drop and create the collection: one named dense vector + one BM25 sparse vector."""
+        """Supprime puis crée la collection : un vecteur dense nommé + un vecteur BM25."""
         if self.client.collection_exists(self.collection):
             self.client.delete_collection(self.collection)
         self.client.create_collection(
@@ -35,8 +38,10 @@ class ChunkStore:
             vectors_config={
                 DENSE: models.VectorParams(size=dense_dim, distance=models.Distance.COSINE)
             },
+            # IDF calculé par Qdrant : un mot rare (« TLPT ») pèse plus qu'un mot courant.
             sparse_vectors_config={SPARSE: models.SparseVectorParams(modifier=models.Modifier.IDF)},
         )
+        # Index sur le champ « regulation » : filtre rapide par règlement.
         self.client.create_payload_index(
             self.collection, "regulation", models.PayloadSchemaType.KEYWORD
         )
@@ -48,18 +53,19 @@ class ChunkStore:
         sparse: SparseEncoder,
         batch_size: int = 64,
     ) -> None:
+        """Calcule les deux vecteurs et envoie les morceaux à Qdrant, par lots."""
         for start in range(0, len(chunks), batch_size):
             batch = chunks[start : start + batch_size]
             texts = [c.embedding_text for c in batch]
             dense_vectors = dense.embed_documents(texts)
             sparse_vectors = sparse.encode_documents(texts)
-            self.client.upsert(
+            self.client.upsert(  # upsert = insère, ou remplace si l'id existe déjà
                 self.collection,
                 points=[
                     models.PointStruct(
                         id=point_id(c.id),
                         vector={DENSE: d, SPARSE: s},
-                        payload=c.model_dump(),
+                        payload=c.model_dump(),  # le morceau complet : de quoi citer directement
                     )
                     for c, d, s in zip(batch, dense_vectors, sparse_vectors, strict=True)
                 ],
@@ -71,10 +77,11 @@ class ChunkStore:
         limit: int,
         regulations: list[str] | None = None,
     ) -> list[Chunk]:
-        """Nearest chunks for a dense vector or a BM25 sparse vector, best first."""
+        """Morceaux les plus proches d'un vecteur dense ou BM25, meilleur d'abord."""
         response = self.client.query_points(
             self.collection,
             query=vector,
+            # Le type du vecteur choisit l'index : sparse -> BM25, liste -> dense.
             using=SPARSE if isinstance(vector, models.SparseVector) else DENSE,
             limit=limit,
             query_filter=_regulation_filter(regulations),
@@ -87,6 +94,7 @@ class ChunkStore:
 
 
 def _regulation_filter(regulations: list[str] | None) -> models.Filter | None:
+    """Filtre « regulation ∈ liste » ; None = pas de filtre (tout le corpus)."""
     if not regulations:
         return None
     return models.Filter(

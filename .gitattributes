@@ -1,3 +1,4 @@
+# Fins de ligne LF partout (même sous Windows), binaires jamais modifiés.
 * text=auto eol=lf
 *.pdf binary
 *.png binary

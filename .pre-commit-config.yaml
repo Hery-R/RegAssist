@@ -1,4 +1,5 @@
-# Setup once: uv run --directory backend pre-commit install
+# Contrôles lancés automatiquement à chaque commit.
+# Installation (une fois) : uv run --directory backend pre-commit install
 default_install_hook_types: [pre-commit, commit-msg]
 default_stages: [pre-commit]
 
@@ -6,10 +7,10 @@ repos:
   - repo: https://github.com/compilerla/conventional-pre-commit
     rev: v3.6.0
     hooks:
-      - id: conventional-pre-commit
+      - id: conventional-pre-commit  # message au format feat: / fix: / docs: …
         stages: [commit-msg]
 
-  # Uses the versions pinned in backend/uv.lock, same as CI.
+  # Mêmes versions que la CI (épinglées dans backend/uv.lock).
   - repo: local
     hooks:
       - id: ruff

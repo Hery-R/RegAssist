@@ -1,3 +1,5 @@
+"""Tests des encodeurs : préfixes du modèle dense et racinisation BM25."""
+
 import fastembed
 import numpy as np
 import pytest
@@ -6,7 +8,7 @@ from regassist.retrieval.encoders import Bm25Encoder, LocalDenseEncoder
 
 
 class _RecordingModel:
-    """Stands in for fastembed.TextEmbedding: records inputs, returns 3-d vectors."""
+    """Remplace fastembed.TextEmbedding : note les entrées, renvoie des vecteurs de taille 3."""
 
     inputs: list[str] = []
 
@@ -40,9 +42,9 @@ def test_dense_encoder_without_known_prefix(monkeypatch: pytest.MonkeyPatch) -> 
 
 
 def test_bm25_french_stemming_matches_inflections(tmp_path_factory: pytest.TempPathFactory) -> None:
-    """Real fastembed BM25 (small download, cached): 'notifie' and 'notification' share a stem."""
+    """Vrai BM25 fastembed (petit téléchargement) : « notifie » et « notification » ont la même racine."""
     bm25 = Bm25Encoder(tmp_path_factory.getbasetemp() / "models")
     doc = bm25.encode_documents(["Le responsable notifie la violation à l'autorité."])[0]
     query = bm25.encode_query("notification des violations")
     assert set(doc.indices) & set(query.indices)
-    assert not set(bm25.encode_query("le la les de des").indices)  # stopwords removed
+    assert not set(bm25.encode_query("le la les de des").indices)  # mots vides retirés

@@ -1,3 +1,5 @@
+"""Tests de la recherche (Qdrant en mémoire, encodeurs factices)."""
+
 from pathlib import Path
 
 import pytest
@@ -27,7 +29,7 @@ def test_point_id_is_stable_uuid() -> None:
 
 def test_index_stores_every_chunk_with_payload(store: ChunkStore) -> None:
     assert store.count() == len(CORPUS)
-    store.recreate(FakeDense.dim)  # recreate drops the old data
+    store.recreate(FakeDense.dim)  # recreate efface les anciennes données
     assert store.count() == 0
 
 
@@ -35,7 +37,7 @@ def test_naive_search_finds_matching_article(store: ChunkStore) -> None:
     retriever = Retriever(store, FakeDense(), FakeSparse())
     results = retriever.search("droit à l'effacement", top_k=1, mode=Mode.NAIVE)
     assert [c.id for c in results] == ["gdpr:art-17"]
-    assert results[0].url == "https://example.test"  # full chunk rebuilt from the payload
+    assert results[0].url == "https://example.test"  # morceau complet reconstruit depuis le payload
 
 
 def test_hybrid_search_fuses_and_filters(store: ChunkStore) -> None:
@@ -51,10 +53,12 @@ def test_hybrid_search_fuses_the_reranker_as_a_third_vote(store: ChunkStore) -> 
     dense = [c.id for c in store.search(FakeDense().embed_query(query), 20)]
     bm25 = [c.id for c in store.search(FakeSparse().encode_query(query), 20)]
 
-    assert reranker.seen == [cid for cid, _ in rrf([dense, bm25])]  # candidates: dense+BM25 fusion
+    assert reranker.seen == [
+        cid for cid, _ in rrf([dense, bm25])
+    ]  # candidats : fusion dense + BM25
     expected = [cid for cid, _ in rrf([dense, bm25, list(reversed(reranker.seen))])]
     assert [c.id for c in results] == expected[:5]
-    # first for dense and BM25: one contrary vote is not enough to demote it
+    # 1er pour dense et BM25 : un seul vote contraire ne suffit pas à le faire descendre
     assert results[0].id == "gdpr:art-33"
 
 

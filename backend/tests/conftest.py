@@ -1,3 +1,5 @@
+"""Fixtures partagées par tous les tests (chargées automatiquement par pytest)."""
+
 from collections.abc import Iterator
 
 import pytest
@@ -11,8 +13,8 @@ from tests.unit.fakes import CORPUS, FakeDense, FakeSparse
 
 @pytest.fixture(autouse=True)
 def _fresh_settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """Clear the settings cache so each test sees its own env vars; never send real traces."""
-    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "")  # env vars win over the developer's .env
+    """Vide le cache de config (chaque test voit ses variables) ; jamais de vraie trace."""
+    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "")  # une variable d'env l'emporte sur le .env
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
@@ -20,7 +22,7 @@ def _fresh_settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 
 @pytest.fixture
 def retriever() -> Retriever:
-    """Hybrid retriever over the 5-chunk fake corpus, in an in-memory Qdrant."""
+    """Recherche hybride sur le faux corpus de 5 morceaux, dans un Qdrant en mémoire."""
     store = ChunkStore(QdrantClient(":memory:"), "test")
     store.recreate(FakeDense.dim)
     store.index(CORPUS, FakeDense(), FakeSparse())

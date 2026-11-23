@@ -1,11 +1,12 @@
-# Local Qdrant for development (production uses Qdrant Cloud).
+# Qdrant en local pour le développement (la prod utilisera Qdrant Cloud).
+# Lancer : docker compose up -d
 services:
   qdrant:
-    image: qdrant/qdrant:v1.20.2
+    image: qdrant/qdrant:v1.20.2  # version épinglée
     ports:
-      - "6333:6333"
+      - "6333:6333"  # API REST sur http://localhost:6333
     volumes:
-      - qdrant_storage:/qdrant/storage
+      - qdrant_storage:/qdrant/storage  # les données survivent au redémarrage
 
 volumes:
   qdrant_storage:

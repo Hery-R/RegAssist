@@ -1,15 +1,15 @@
-"""Evaluation on the golden set: three configurations, resumable across days.
+"""Évaluation sur le golden set : trois configurations, avec reprise d'un jour à l'autre.
 
-    naive    dense search, top 5 -> answer                 (classic RAG)
-    hybrid   dense + BM25 -> RRF -> rerank, top 5 -> answer
-    agentic  the LangGraph agent (rewrite, grading, grounding check, refusals)
+    naive    recherche dense, top 5 -> réponse              (RAG classique)
+    hybrid   dense + BM25 -> RRF -> rerank, top 5 -> réponse
+    agentic  l'agent LangGraph (reformulation, tri, vérification, refus)
 
-Every (config, question) result is appended to a JSONL file as soon as it exists: when the
-free-tier daily quota stops a run, the next run resumes where it left off. The report is
-always recomputed from that file.
+Chaque résultat (config, question) est ajouté à un fichier JSONL dès qu'il existe : si un
+quota arrête l'exécution, la suivante reprend là où elle s'était arrêtée. Le rapport est
+toujours recalculé à partir de ce fichier.
 
-Faithfulness follows the RAGAS definition (share of the answer's claims supported by the
-retrieved passages), judged in a single call by a model of another family.
+La fidélité suit la définition RAGAS (part des affirmations de la réponse appuyées par les
+extraits), jugée en un seul appel par un modèle d'une autre famille.
 """
 
 from __future__ import annotations
@@ -45,12 +45,13 @@ if TYPE_CHECKING:
     from regassist.ingestion.models import Chunk
     from regassist.retrieval.retriever import Retriever
 
-GOLDEN_PATH = REPO_ROOT / "eval" / "golden.jsonl"
+GOLDEN_PATH = REPO_ROOT / "eval" / "golden.jsonl"  # l'examen : 60 questions de référence
 REPORT_PATH = REPO_ROOT / "eval" / "report.md"
 
-Config = Literal["naive", "hybrid", "agentic"]
+Config = Literal["naive", "hybrid", "agentic"]  # mypy refuse toute autre valeur
 CONFIGS: tuple[Config, ...] = ("naive", "hybrid", "agentic")
 
+# Prompt du juge : découper la réponse en affirmations, puis dire si chacune est sourcée.
 FAITHFULNESS_PROMPT = """On te donne des extraits numérotés de règlements et une réponse.
 Découpe la réponse en affirmations factuelles distinctes, puis indique pour chacune si elle est \
 entièrement justifiée par les extraits (une affirmation vraie mais absente des extraits n'est \
@@ -60,27 +61,32 @@ Réponds en JSON, chaque affirmation résumée en 10 mots au plus :
 
 
 class GoldenItem(BaseModel):
-    id: str
-    type: str
+    """Une question du golden set, avec sa réponse et ses paragraphes de référence."""
+
+    id: str  # a = AI Act, g = RGPD, d = DORA, x = croisé, o = hors périmètre
+    type: str  # factual, multi_hop, cross_regulation, out_of_scope
     regulation: str
     question: str
     reference_answer: str
-    reference_chunks: list[str]
+    reference_chunks: list[str]  # vide = question hors périmètre
 
     @property
     def answerable(self) -> bool:
+        """Couverte par le corpus (au moins un paragraphe de référence) ?"""
         return bool(self.reference_chunks)
 
 
 class Result(BaseModel):
+    """Le résultat d'une configuration sur une question : une ligne de results.jsonl."""
+
     config: Config
     id: str
-    retrieved: list[str]  # chunk ids returned by the search, best first
-    cited: list[str]  # chunk ids cited in the answer
+    retrieved: list[str]  # ids renvoyés par la recherche, meilleur d'abord
+    cited: list[str]  # ids cités dans la réponse
     refused: bool
     answer: str
-    faithfulness: float | None  # None when refused or when the judge finds no claim
-    latency_s: float
+    faithfulness: float | None  # None si refus, ou si le juge ne trouve aucune affirmation
+    latency_s: float  # temps de l'agent seul (le juge n'est pas compté)
 
 
 def load_golden(path: Path) -> list[GoldenItem]:
@@ -89,6 +95,7 @@ def load_golden(path: Path) -> list[GoldenItem]:
 
 
 def load_results(path: Path) -> list[Result]:
+    """Résultats déjà calculés ; liste vide au premier lancement."""
     if not path.exists():
         return []
     with path.open(encoding="utf-8") as f:
@@ -96,10 +103,11 @@ def load_results(path: Path) -> list[Result]:
 
 
 def judge_faithfulness(judge: LLM, chunks: list[Chunk], answer: str) -> float | None:
+    """Part des affirmations appuyées par les extraits (2 sur 3 -> 0,67)."""
     user = f"Extraits :\n\n{passages(chunks)}\n\nRéponse :\n{answer}"
     claims = judge.complete_json(FAITHFULNESS_PROMPT, user).get("claims", [])
     if not claims:
-        return None
+        return None  # « pas mesuré », et non 0 : on ne pénalise pas sans raison
     return sum(bool(c.get("supported")) for c in claims) / len(claims)
 
 
@@ -111,25 +119,27 @@ def run_one(
     graph: CompiledStateGraph[State, None, State, State],
     judge: LLM,
 ) -> Result:
+    """Répond à une question avec une configuration, puis fait noter la réponse par le juge."""
     start = time.perf_counter()
     if config == "agentic":
         retrieved: list[Chunk] = []
         state: State = {}
-        # stream_mode="values" yields the full state after each step of the graph
+        # stream_mode="values" donne l'état complet après chaque étape du graphe
         for values in graph.stream({"question": item.question}, stream_mode="values"):
             state = cast("State", values)
             if not retrieved and state.get("chunks"):
-                retrieved = state["chunks"]  # first time chunks appear = output of retrieve
+                retrieved = state["chunks"]  # 1re apparition des extraits = sortie de retrieve
         answer = answer_from(state)
-        used = state.get("chunks", [])  # passages kept by grading
+        used = state.get("chunks", [])  # extraits gardés par grade : ceux que le modèle a lus
         refused, text, cited = answer.refused, answer.text, [c.id for c in answer.citations]
     else:
+        # naive / hybrid : recherche puis un seul appel au LLM, sans refus possible.
         mode = Mode.NAIVE if config == "naive" else Mode.HYBRID
         retrieved = used = retriever.search(item.question, TOP_K, mode)
         user = f"Extraits :\n\n{passages(used)}\n\nQuestion : {item.question}"
         text = normalize_citations(llm.complete(GENERATE_PROMPT, user))
         refused, cited = False, [c.id for c in citations(text, used)]
-    latency = time.perf_counter() - start
+    latency = time.perf_counter() - start  # mesurée avant l'appel au juge
     return Result(
         config=config,
         id=item.id,
@@ -149,24 +159,26 @@ def run(
     limit: int | None = None,
     workers: int = 1,
 ) -> int:
-    """Evaluate what is missing, question by question (all configs), appending each result.
+    """Évalue ce qui manque, question par question (toutes configs), en ajoutant chaque résultat.
 
-    `workers` questions run at the same time: each call mostly waits for the LLM API, so
-    threads overlap those waits. Returns how many results were added. Errors (e.g. quota
-    reached) propagate after everything already computed has been saved.
+    `workers` questions tournent en même temps : chaque appel attend surtout l'API, et les
+    threads font se recouvrir ces attentes. Renvoie le nombre de résultats ajoutés. Une erreur
+    (ex. quota) remonte une fois que tout ce qui était calculé est enregistré.
     """
+    # Reprise : on ne refait que les paires (config, question) absentes du fichier.
     done = {(r.config, r.id) for r in load_results(results_path)}
     todo = [item for item in golden if any((c, item.id) not in done for c in CONFIGS)]
     results_path.parent.mkdir(parents=True, exist_ok=True)
-    lock = Lock()  # one writer at a time, so lines never interleave
+    lock = Lock()  # un seul thread écrit à la fois : les lignes ne se mélangent jamais
 
     def evaluate_question(item: GoldenItem) -> int:
+        """Les configs manquantes d'une question ; chaque résultat est écrit tout de suite."""
         added = 0
         for config in CONFIGS:
             if (config, item.id) in done:
                 continue
             result = run_item(config, item)
-            with lock, results_path.open("a", encoding="utf-8") as f:
+            with lock, results_path.open("a", encoding="utf-8") as f:  # "a" = ajout en fin
                 f.write(result.model_dump_json() + "\n")
             added += 1
         return added
@@ -175,30 +187,32 @@ def run(
         futures = [pool.submit(evaluate_question, item) for item in todo[:limit]]
         try:
             return sum(f.result() for f in as_completed(futures))
-        except BaseException:  # error or Ctrl+C: start nothing new, let running ones finish
+        except BaseException:  # erreur ou Ctrl+C : rien de nouveau ne démarre, l'en-cours finit
             pool.shutdown(cancel_futures=True)
             raise
 
 
 class Metrics(BaseModel):
-    """None = nothing to measure yet (e.g. no out-of-scope question evaluated)."""
+    """Métriques d'une configuration ; None = rien à mesurer (affiché « — »)."""
 
     questions: int
-    hit_at_5: float | None  # answerable questions with at least one reference chunk retrieved
-    recall_at_5: float | None  # share of reference chunks retrieved, averaged
-    citation_precision: float | None  # cited chunks that are reference chunks, per answer
-    faithfulness: float | None  # RAGAS-style, averaged over answers the judge could score
-    correct_refusals: float | None  # out-of-scope questions that were refused
-    wrong_refusals: float | None  # answerable questions that were refused
-    latency_p50: float | None
-    latency_p95: float | None
+    hit_at_5: float | None  # questions couvertes avec au moins une référence trouvée
+    recall_at_5: float | None  # part des références trouvées, en moyenne
+    citation_precision: float | None  # citations qui sont des références, par réponse
+    faithfulness: float | None  # fidélité RAGAS, moyenne des réponses notées
+    correct_refusals: float | None  # questions hors périmètre refusées
+    wrong_refusals: float | None  # questions couvertes refusées
+    latency_p50: float | None  # médiane
+    latency_p95: float | None  # 95e centile : le « pire cas courant »
 
 
 def _mean(values: list[float]) -> float | None:
+    """Moyenne, ou None si la liste est vide (et non 0, qui serait trompeur)."""
     return statistics.fmean(values) if values else None
 
 
 def compute_metrics(golden: list[GoldenItem], results: list[Result], config: Config) -> Metrics:
+    """Calcule toutes les métriques d'une configuration à partir des résultats bruts."""
     items = {g.id: g for g in golden}
     rows = [(r, items[r.id]) for r in results if r.config == config and r.id in items]
     answerable = [(r, g) for r, g in rows if g.answerable]
@@ -207,6 +221,7 @@ def compute_metrics(golden: list[GoldenItem], results: list[Result], config: Con
     latencies = sorted(r.latency_s for r, _ in rows)
 
     def found(ids: list[str], g: GoldenItem) -> int:
+        """Nombre d'ids qui sont des paragraphes de référence de la question."""
         return len(set(ids) & set(g.reference_chunks))
 
     return Metrics(
@@ -224,7 +239,7 @@ def compute_metrics(golden: list[GoldenItem], results: list[Result], config: Con
     )
 
 
-ROWS = [  # (label, field, format)
+ROWS = [  # lignes du tableau : (libellé, champ de Metrics, format d'affichage)
     ("Hit@5 (recherche)", "hit_at_5", "{:.0%}"),
     ("Recall@5 (recherche)", "recall_at_5", "{:.0%}"),
     ("Précision des citations", "citation_precision", "{:.0%}"),
@@ -237,6 +252,8 @@ ROWS = [  # (label, field, format)
 
 
 def render_report(metrics: dict[Config, Metrics], total: int, models: str) -> str:
+    """Le rapport Markdown : en-tête, tableau comparatif, définitions."""
+
     def row(label: str, values: list[str]) -> str:
         return f"| {label} | " + " | ".join(values) + " |"
 
@@ -273,13 +290,13 @@ extraits fournis au modèle, jugée par un modèle d'une autre famille en un seu
 def write_report(
     golden: list[GoldenItem], results: list[Result], path: Path, models: str
 ) -> dict[Config, Metrics]:
-    """Regenerate the tables, keeping the hand-written `## Analyse` section if there is one."""
+    """Régénère les tableaux en gardant la section `## Analyse` écrite à la main, s'il y en a."""
     metrics = {c: compute_metrics(golden, results, c) for c in CONFIGS}
     old = path.read_text(encoding="utf-8") if path.exists() else ""
-    analysis = old[old.index(ANALYSIS) :] if ANALYSIS in old else ""
+    analysis = old[old.index(ANALYSIS) :] if ANALYSIS in old else ""  # de « ## Analyse » à la fin
     report = render_report(metrics, len(golden), models)
     path.write_text(report + ("\n\n" + analysis if analysis else ""), encoding="utf-8")
     return metrics
 
 
-ANALYSIS = "## Analyse"
+ANALYSIS = "## Analyse"  # titre qui marque le début de la partie écrite à la main

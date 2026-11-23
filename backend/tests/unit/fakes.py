@@ -1,4 +1,4 @@
-"""Deterministic stand-ins for the network/model-backed retrieval components."""
+"""Faux déterministes qui remplacent les modèles et le réseau dans les tests."""
 
 import math
 import re
@@ -11,15 +11,17 @@ from regassist.ingestion.models import Chunk
 
 
 def _words(text: str) -> list[str]:
+    """Mots en minuscules."""
     return re.findall(r"\w+", text.lower())
 
 
 def _hash(word: str, size: int) -> int:
+    """Numéro stable d'un mot (crc32), entre 0 et size - 1."""
     return zlib.crc32(word.encode()) % size
 
 
 class FakeDense:
-    """Bag-of-words hashed into a normalised vector: shared words -> high cosine."""
+    """Sac de mots haché en vecteur normalisé : mots communs -> cosinus élevé."""
 
     dim = 64
 
@@ -35,7 +37,7 @@ class FakeDense:
 
 
 class FakeSparse:
-    """Term counts keyed by hashed word ids."""
+    """Nombre d'occurrences de chaque mot, indexé par son numéro haché."""
 
     def _vector(self, text: str) -> models.SparseVector:
         counts: dict[int, float] = {}
@@ -52,7 +54,7 @@ class FakeSparse:
 
 
 class ReverseReranker:
-    """Records its input and returns it reversed, to prove the reranker is applied."""
+    """Note ce qu'il reçoit et le renvoie à l'envers : prouve que le reranker est utilisé."""
 
     def __init__(self) -> None:
         self.seen: list[str] = []
@@ -63,6 +65,7 @@ class ReverseReranker:
 
 
 def chunk(cid: str, text: str, regulation: str = "gdpr") -> Chunk:
+    """Un morceau minimal pour les tests."""
     return Chunk(
         id=cid,
         regulation=regulation,
@@ -73,6 +76,7 @@ def chunk(cid: str, text: str, regulation: str = "gdpr") -> Chunk:
     )
 
 
+# Faux corpus : 5 morceaux sur 3 règlements.
 CORPUS = [
     chunk("gdpr:art-17", "droit à l'effacement des données personnelles"),
     chunk("gdpr:art-20", "droit à la portabilité des données"),
@@ -85,12 +89,12 @@ CORPUS = [
 
 
 class ScriptedLLM:
-    """Returns pre-written replies in order and records every prompt it receives."""
+    """Renvoie des réponses écrites à l'avance, dans l'ordre, et note chaque prompt reçu."""
 
     def __init__(self, *replies: Any) -> None:
         self.replies = list(replies)
         self.calls: list[str] = []
-        self.strong: list[bool] = []  # model choice of each JSON call
+        self.strong: list[bool] = []  # choix du modèle de chaque appel JSON
 
     def complete(self, system: str, user: str) -> str:
         self.calls.append(user)

@@ -1,3 +1,5 @@
+"""Tests de l'ingestion : téléchargement, contrôle des doublons, CLI."""
+
 import json
 from pathlib import Path
 
@@ -24,7 +26,7 @@ def test_download_saves_file_and_skips_existing(
     reg = REGULATIONS[0]
 
     path = pipeline.download(reg, tmp_path)
-    pipeline.download(reg, tmp_path)  # second call: file exists, no request
+    pipeline.download(reg, tmp_path)  # 2e appel : le fichier existe, pas de requête
 
     assert path.read_text(encoding="utf-8") == "<html/>"
     assert calls == [reg.url]
@@ -49,5 +51,5 @@ def test_cli_ingest_writes_jsonl(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 
     assert result.exit_code == 0, result.output
     lines = (tmp_path / "processed" / "chunks.jsonl").read_text(encoding="utf-8").splitlines()
-    assert len(lines) == 3 * 17  # 17 chunks in the sample, once per regulation
+    assert len(lines) == 3 * 17  # 17 morceaux dans l'exemple, une fois par règlement
     assert json.loads(lines[0])["regulation"] == "aiact"

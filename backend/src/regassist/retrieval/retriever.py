@@ -1,11 +1,11 @@
-"""Retrieval strategies compared in the evaluation.
+"""Stratégies de recherche comparées dans l'évaluation.
 
-naive   dense search only
-hybrid  dense ∥ BM25 -> RRF -> 20 candidates -> cross-encoder -> RRF of the three rankings
+naive   recherche dense seule
+hybrid  dense ∥ BM25 -> RRF -> 20 candidats -> cross-encoder -> RRF des trois classements
 
-The cross-encoder votes instead of having the last word: on the golden set, letting it
-reorder alone dropped hit@5 from 85% to 81% (it reads 600 chars, long articles lose their
-point), while fusing its ranking with dense and BM25 raised it to 87%.
+Le cross-encoder vote au lieu d'avoir le dernier mot : sur le golden set, le laisser
+reclasser seul faisait tomber le hit@5 de 85 % à 81 % (il ne lit que 600 caractères),
+alors que fusionner son classement avec dense et BM25 l'a porté à 87 %.
 """
 
 from __future__ import annotations
@@ -28,7 +28,9 @@ class Mode(StrEnum):
 
 
 class Retriever:
-    CANDIDATES = 20  # per search, and how many fused results go to the reranker
+    """Point d'entrée unique de la recherche : encodeurs + Qdrant + reranker optionnel."""
+
+    CANDIDATES = 20  # résultats par recherche, et nombre de candidats donnés au reranker
 
     def __init__(
         self,
@@ -49,18 +51,22 @@ class Retriever:
         mode: Mode = Mode.HYBRID,
         regulations: list[str] | None = None,
     ) -> list[Chunk]:
+        """Les `top_k` meilleurs morceaux pour `query`, filtrés par règlement si demandé."""
         query_vector = self.dense.embed_query(query)
         if mode is Mode.NAIVE:
             return self.store.search(query_vector, top_k, regulations)
 
+        # 1) Deux recherches indépendantes : le sens (dense) et les mots exacts (BM25).
         dense_hits = self.store.search(query_vector, self.CANDIDATES, regulations)
         sparse_hits = self.store.search(
             self.sparse.encode_query(query), self.CANDIDATES, regulations
         )
-        by_id = {c.id: c for c in dense_hits + sparse_hits}
+        by_id = {c.id: c for c in dense_hits + sparse_hits}  # pour retrouver un morceau par id
         rankings = [[c.id for c in dense_hits], [c.id for c in sparse_hits]]
         if self.reranker is not None:
+            # 2) Le reranker relit les 20 meilleurs de la fusion dense + BM25…
             candidates = [by_id[cid] for cid, _ in rrf(rankings)[: self.CANDIDATES]]
             reranked = self.reranker.rerank(query, candidates, self.CANDIDATES)
-            rankings.append([c.id for c in reranked])  # third vote
+            rankings.append([c.id for c in reranked])  # … et son classement devient un 3e vote
+        # 3) Fusion finale de tous les classements.
         return [by_id[cid] for cid, _ in rrf(rankings)[:top_k]]
