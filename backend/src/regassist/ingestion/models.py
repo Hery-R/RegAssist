@@ -11,6 +11,8 @@ Kind = Literal["article", "annex", "recital"]
 
 
 class Regulation(BaseModel):
+    """Un règlement européen du corpus."""
+
     code: str  # identifiant court, utilisé dans les ids : "gdpr"
     celex: str  # identifiant EUR-Lex : "32016R0679"
     name: str  # nom affiché : "RGPD"

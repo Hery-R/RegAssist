@@ -8,5 +8,5 @@ services:
     volumes:
       - qdrant_storage:/qdrant/storage  # les données survivent au redémarrage
 
-volumes:
+volumes:  # volume Docker nommé, géré par Docker
   qdrant_storage:

@@ -12,16 +12,19 @@ from regassist.retrieval.store import ChunkStore
 
 
 def build_store(s: Settings) -> ChunkStore:
+    """Client Qdrant + nom de la collection."""
     # Pas de clé en local (Docker) ; une clé pour Qdrant Cloud.
     api_key = s.qdrant_api_key.get_secret_value() if s.qdrant_api_key else None
     return ChunkStore(QdrantClient(url=s.qdrant_url, api_key=api_key), s.qdrant_collection)
 
 
 def build_dense(s: Settings) -> LocalDenseEncoder:
+    """Encodeur dense local."""
     return LocalDenseEncoder(s.embedding_model, s.models_dir)
 
 
 def build_sparse(s: Settings) -> Bm25Encoder:
+    """Encodeur BM25 local."""
     return Bm25Encoder(s.models_dir)
 
 

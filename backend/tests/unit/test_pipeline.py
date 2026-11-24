@@ -16,9 +16,11 @@ from tests.unit.eurlex_sample import HTML
 def test_download_saves_file_and_skips_existing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Le téléchargement écrit le fichier, puis n'est pas refait."""
     calls: list[str] = []
 
     def fake_get(url: str, **_: object) -> httpx.Response:
+        """Remplace httpx.get : note l'URL, renvoie une page factice."""
         calls.append(url)
         return httpx.Response(200, text="<html/>", request=httpx.Request("GET", url))
 
@@ -33,6 +35,7 @@ def test_download_saves_file_and_skips_existing(
 
 
 def test_ingest_rejects_duplicate_ids(tmp_path: Path) -> None:
+    """Deux morceaux avec le même id : erreur."""
     duplicated = HTML.replace("</body>", '<div id="rct_1"><p>Encore.</p></div></body>')
     for reg in REGULATIONS:
         (tmp_path / f"{reg.celex}.html").write_text(duplicated, encoding="utf-8")
@@ -41,6 +44,7 @@ def test_ingest_rejects_duplicate_ids(tmp_path: Path) -> None:
 
 
 def test_cli_ingest_writes_jsonl(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """ingest écrit un JSONL avec tous les morceaux."""
     raw = tmp_path / "raw"
     raw.mkdir()
     for reg in REGULATIONS:

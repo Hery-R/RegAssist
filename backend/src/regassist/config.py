@@ -17,29 +17,31 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
 class Settings(BaseSettings):
+    """Tous les réglages de l'application, validés par Pydantic."""
+
     # extra="ignore" : une variable inconnue dans .env ne fait pas planter l'application.
     model_config = SettingsConfigDict(env_file=REPO_ROOT / ".env", extra="ignore")
 
     # Modèles locaux (fastembed, ONNX) : aucune clé API pour la recherche.
-    embedding_model: str = "google/embeddinggemma-300m"
-    reranker_model: str = "jinaai/jina-reranker-v2-base-multilingual"
+    embedding_model: str = "google/embeddinggemma-300m"  # vecteurs denses, 768 dim
+    reranker_model: str = "jinaai/jina-reranker-v2-base-multilingual"  # 3e vote RRF
 
     # N'importe quelle API compatible OpenAI ; par défaut, l'offre gratuite de NVIDIA NIM.
-    llm_base_url: str = "https://integrate.api.nvidia.com/v1"
+    llm_base_url: str = "https://integrate.api.nvidia.com/v1"  # adresse de l'API
     llm_api_key: SecretStr | None = None  # SecretStr : jamais affichée en clair dans les logs
     llm_model: str = "nvidia/nemotron-3-ultra-550b-a55b"  # rédige et vérifie la réponse
     llm_fast_model: str = "nvidia/nemotron-3.5-lightning-30b-a3b"  # tri de la question/extraits
     llm_judge_model: str = "minimaxai/minimax-m3.1-flash"  # juge de l'éval, autre famille
 
     # Traçage Langfuse actif seulement si les deux clés sont présentes (région UE par défaut).
-    langfuse_public_key: str | None = None
-    langfuse_secret_key: SecretStr | None = None
-    langfuse_base_url: str = "https://cloud.langfuse.com"
+    langfuse_public_key: str | None = None  # pk-lf-…
+    langfuse_secret_key: SecretStr | None = None  # sk-lf-…
+    langfuse_base_url: str = "https://cloud.langfuse.com"  # région UE
 
     # Qdrant : Docker en local (sans clé), Qdrant Cloud en prod (avec clé).
-    qdrant_url: str = "http://localhost:6333"
-    qdrant_api_key: SecretStr | None = None
-    qdrant_collection: str = "regassist"
+    qdrant_url: str = "http://localhost:6333"  # le conteneur de docker-compose.yml
+    qdrant_api_key: SecretStr | None = None  # inutile en local
+    qdrant_collection: str = "regassist"  # nom de la collection
 
     data_dir: Path = REPO_ROOT / "data"  # HTML bruts, chunks, modèles, résultats d'éval
 
@@ -51,4 +53,5 @@ class Settings(BaseSettings):
 
 @lru_cache(maxsize=1)  # lit .env une seule fois ; les tests vident ce cache
 def get_settings() -> Settings:
+    """La config partagée (lue une seule fois)."""
     return Settings()

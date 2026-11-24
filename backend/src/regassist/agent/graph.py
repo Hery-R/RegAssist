@@ -131,6 +131,7 @@ def build_graph(llm: LLM, retriever: Retriever) -> CompiledStateGraph[State, Non
     """Assemble les 5 étapes ; `llm` et `retriever` sont injectés (de faux dans les tests)."""
 
     def route(state: State) -> State:
+        """Étape 1 : dans le périmètre ? quels règlements ? puis reformule la question."""
         decision = llm.complete_json(ROUTE_PROMPT, state["question"])
         if not decision.get("in_scope", False):
             return {"refusal": OUT_OF_SCOPE}
@@ -140,12 +141,14 @@ def build_graph(llm: LLM, retriever: Retriever) -> CompiledStateGraph[State, Non
         return {"regulations": codes, "search_query": decision.get("query") or state["question"]}
 
     def retrieve(state: State) -> State:
+        """Étape 2 : recherche hybride avec la question reformulée."""
         chunks = retriever.search(
             state["search_query"], TOP_K, regulations=state["regulations"] or None
         )
         return {"chunks": chunks}
 
     def grade(state: State) -> State:
+        """Étape 3 : garde les extraits utiles ; aucun -> refus NO_SOURCE."""
         chunks = state["chunks"]
         user = f"Question : {state['question']}\n\n{passages(chunks)}"
         keep = set(llm.complete_json(GRADE_PROMPT, user).get("relevant", []))
@@ -153,10 +156,12 @@ def build_graph(llm: LLM, retriever: Retriever) -> CompiledStateGraph[State, Non
         return {"chunks": relevant} if relevant else {"chunks": [], "refusal": NO_SOURCE}
 
     def generate(state: State) -> State:
+        """Étape 4 : rédige la réponse en citant les extraits [n]."""
         user = f"Extraits :\n\n{passages(state['chunks'])}\n\nQuestion : {state['question']}"
         return {"answer": normalize_citations(llm.complete(GENERATE_PROMPT, user))}
 
     def check(state: State) -> State:
+        """Étape 5 : réponse appuyée par les extraits ? sinon refus UNGROUNDED."""
         # 1) Contrôle en code, gratuit : au moins un [n] qui renvoie à un vrai extrait.
         valid = cited_numbers(state["answer"]) & set(range(1, len(state["chunks"]) + 1))
         if not valid:  # aucune citation (ou seulement des numéros inventés) : non appuyée

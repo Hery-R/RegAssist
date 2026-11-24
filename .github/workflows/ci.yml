@@ -1,7 +1,7 @@
 # Intégration continue : lint, types et tests à chaque push sur main et chaque PR.
 name: CI
 
-on:
+on:  # déclencheurs
   push:
     branches: [main]
   pull_request:
@@ -11,15 +11,15 @@ permissions:
 
 jobs:
   backend:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-latest  # machine Linux fournie par GitHub
     defaults:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v4  # récupère le code
+      - uses: astral-sh/setup-uv@v6  # installe uv
       - run: uv sync --locked  # versions exactes de uv.lock
-      - run: uv run ruff check .
+      - run: uv run ruff check .  # lint
       - run: uv run ruff format --check .  # vérifie sans modifier
-      - run: uv run mypy
-      - run: uv run pytest
+      - run: uv run mypy  # types
+      - run: uv run pytest  # tests + couverture ≥ 80 %

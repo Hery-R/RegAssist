@@ -1,6 +1,6 @@
 # Contrôles lancés automatiquement à chaque commit.
 # Installation (une fois) : uv run --directory backend pre-commit install
-default_install_hook_types: [pre-commit, commit-msg]
+default_install_hook_types: [pre-commit, commit-msg]  # avant le commit + sur son message
 default_stages: [pre-commit]
 
 repos:
@@ -13,19 +13,19 @@ repos:
   # Mêmes versions que la CI (épinglées dans backend/uv.lock).
   - repo: local
     hooks:
-      - id: ruff
+      - id: ruff  # lint, avec corrections automatiques
         name: ruff
         entry: uv run --directory backend ruff check --fix
         language: system
         files: ^backend/.*\.py$
         pass_filenames: false
-      - id: ruff-format
+      - id: ruff-format  # mise en forme
         name: ruff format
         entry: uv run --directory backend ruff format
         language: system
         files: ^backend/.*\.py$
         pass_filenames: false
-      - id: mypy
+      - id: mypy  # vérification des types
         name: mypy
         entry: uv run --directory backend mypy
         language: system

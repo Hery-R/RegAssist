@@ -197,10 +197,12 @@ def _is_heading(e: Tag) -> bool:
 
 
 def _id(e: Tag) -> str:
+    """Attribut id, ou chaîne vide."""
     return str(e.get("id") or "")
 
 
 def _classes(e: Tag) -> list[str]:
+    """Classes CSS de l'élément."""
     return list(e.get_attribute_list("class"))
 
 
