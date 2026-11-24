@@ -26,9 +26,11 @@ class FakeDense:
     dim = 64
 
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        """Même calcul que pour une question."""
         return [self.embed_query(t) for t in texts]
 
     def embed_query(self, text: str) -> list[float]:
+        """Compte les mots hachés, puis normalise le vecteur (longueur 1)."""
         v = [0.0] * self.dim
         for w in _words(text):
             v[_hash(w, self.dim)] += 1.0
@@ -40,6 +42,7 @@ class FakeSparse:
     """Nombre d'occurrences de chaque mot, indexé par son numéro haché."""
 
     def _vector(self, text: str) -> models.SparseVector:
+        """Compte chaque mot haché."""
         counts: dict[int, float] = {}
         for w in _words(text):
             i = _hash(w, 100_000)
@@ -47,9 +50,11 @@ class FakeSparse:
         return models.SparseVector(indices=list(counts), values=list(counts.values()))
 
     def encode_documents(self, texts: list[str]) -> list[models.SparseVector]:
+        """Vecteurs sparse des morceaux."""
         return [self._vector(t) for t in texts]
 
     def encode_query(self, text: str) -> models.SparseVector:
+        """Vecteur sparse de la question."""
         return self._vector(text)
 
 
@@ -57,9 +62,11 @@ class ReverseReranker:
     """Note ce qu'il reçoit et le renvoie à l'envers : prouve que le reranker est utilisé."""
 
     def __init__(self) -> None:
+        """Rien vu au départ."""
         self.seen: list[str] = []
 
     def rerank(self, query: str, chunks: list[Chunk], top_k: int) -> list[Chunk]:
+        """Note les ids reçus et renvoie la liste à l'envers."""
         self.seen = [c.id for c in chunks]
         return list(reversed(chunks))[:top_k]
 
@@ -92,16 +99,19 @@ class ScriptedLLM:
     """Renvoie des réponses écrites à l'avance, dans l'ordre, et note chaque prompt reçu."""
 
     def __init__(self, *replies: Any) -> None:
+        """Réponses à renvoyer, dans l'ordre."""
         self.replies = list(replies)
         self.calls: list[str] = []
         self.strong: list[bool] = []  # choix du modèle de chaque appel JSON
 
     def complete(self, system: str, user: str) -> str:
+        """Renvoie la réponse suivante (texte)."""
         self.calls.append(user)
         reply: str = self.replies.pop(0)
         return reply
 
     def complete_json(self, system: str, user: str, *, strong: bool = False) -> dict[str, Any]:
+        """Renvoie la réponse suivante (dict) et note le choix du modèle."""
         self.calls.append(user)
         self.strong.append(strong)
         reply: dict[str, Any] = self.replies.pop(0)

@@ -90,6 +90,7 @@ class Result(BaseModel):
 
 
 def load_golden(path: Path) -> list[GoldenItem]:
+    """Lit les questions du golden set."""
     with path.open(encoding="utf-8") as f:
         return [GoldenItem.model_validate_json(line) for line in f if line.strip()]
 
@@ -255,6 +256,7 @@ def render_report(metrics: dict[Config, Metrics], total: int, models: str) -> st
     """Le rapport Markdown : en-tête, tableau comparatif, définitions."""
 
     def row(label: str, values: list[str]) -> str:
+        """Une ligne de tableau Markdown."""
         return f"| {label} | " + " | ".join(values) + " |"
 
     lines = [

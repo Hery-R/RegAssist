@@ -16,6 +16,7 @@ from tests.unit.fakes import CORPUS, ScriptedLLM
 
 
 def item(qid: str, question: str, refs: list[str]) -> GoldenItem:
+    """Fabrique une question du golden set."""
     return GoldenItem(
         id=qid,
         type="t",
@@ -32,6 +33,7 @@ CLAIMS = {"claims": [{"supported": True}, {"supported": True}, {"supported": Fal
 
 
 def result(config: evaluation.Config, qid: str, **kw: Any) -> Result:
+    """Fabrique un résultat, avec des valeurs par défaut."""
     base: dict[str, Any] = {
         "retrieved": [],
         "cited": [],
@@ -44,11 +46,13 @@ def result(config: evaluation.Config, qid: str, **kw: Any) -> Result:
 
 
 def test_faithfulness_is_the_share_of_supported_claims() -> None:
+    """Fidélité = part des affirmations appuyées ; aucune affirmation -> None."""
     assert judge_faithfulness(ScriptedLLM(CLAIMS), CORPUS[:1], "…") == pytest.approx(2 / 3)
     assert judge_faithfulness(ScriptedLLM({"claims": []}), CORPUS[:1], "…") is None
 
 
 def test_baseline_answers_from_the_top_passages(retriever: Retriever) -> None:
+    """naive/hybrid répondent avec les extraits trouvés ; citation inventée ignorée."""
     llm = ScriptedLLM("Effacement [1], et [9].")
     judge = ScriptedLLM(CLAIMS)
     graph = build_graph(llm, retriever)
@@ -59,6 +63,7 @@ def test_baseline_answers_from_the_top_passages(retriever: Retriever) -> None:
 
 
 def test_agentic_keeps_retrieved_and_graded_passages_apart(retriever: Retriever) -> None:
+    """agentic : extraits trouvés et extraits gardés sont mesurés séparément."""
     llm = ScriptedLLM(
         {"in_scope": True, "regulations": [], "query": "effacement"},
         {"relevant": [1]},
@@ -73,6 +78,7 @@ def test_agentic_keeps_retrieved_and_graded_passages_apart(retriever: Retriever)
 
 
 def test_agentic_refusal_is_not_judged(retriever: Retriever) -> None:
+    """Un refus n'est pas noté par le juge."""
     llm = ScriptedLLM({"in_scope": False})
     judge = ScriptedLLM()
     r = run_one("agentic", OUT, llm, retriever, build_graph(llm, retriever), judge)
@@ -80,11 +86,13 @@ def test_agentic_refusal_is_not_judged(retriever: Retriever) -> None:
 
 
 def test_run_appends_and_resumes(tmp_path: Path) -> None:
+    """La reprise ne refait jamais un résultat déjà enregistré."""
     path = tmp_path / "results.jsonl"
     golden = [ERASURE, OUT]
     seen: list[tuple[str, str]] = []
 
     def fake(config: evaluation.Config, it: GoldenItem) -> Result:
+        """Faux run_item : note l'appel, renvoie un résultat vide."""
         seen.append((config, it.id))
         return result(config, it.id)
 
@@ -95,6 +103,7 @@ def test_run_appends_and_resumes(tmp_path: Path) -> None:
 
 
 def test_run_evaluates_questions_in_parallel(tmp_path: Path) -> None:
+    """En parallèle : 24 lignes lisibles, sans doublon ni manque."""
     path = tmp_path / "results.jsonl"
     golden = [item(f"g{i:02}", "q", []) for i in range(8)]
     assert evaluation.run(golden, path, lambda c, it: result(c, it.id), workers=4) == 24
@@ -105,9 +114,11 @@ def test_run_evaluates_questions_in_parallel(tmp_path: Path) -> None:
 
 
 def test_run_keeps_results_computed_before_an_error(tmp_path: Path) -> None:
+    """Une erreur ne fait pas perdre les résultats déjà calculés."""
     path = tmp_path / "results.jsonl"
 
     def fails_on_agentic(config: evaluation.Config, it: GoldenItem) -> Result:
+        """Échoue sur agentic, comme un quota épuisé."""
         if config == "agentic":
             raise RuntimeError("quota")
         return result(config, it.id)
@@ -118,6 +129,7 @@ def test_run_keeps_results_computed_before_an_error(tmp_path: Path) -> None:
 
 
 def test_metrics() -> None:
+    """Chaque formule de métrique, dont « — » quand rien n'est mesuré."""
     golden = [ERASURE, item("g02", "q", ["gdpr:art-20", "gdpr:art-33"]), OUT]
     results = [
         result("agentic", "g01", retrieved=["gdpr:art-17"], cited=["gdpr:art-17", "x"],
@@ -142,6 +154,7 @@ def test_metrics() -> None:
 def _patch_cli(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, retriever: Retriever, llm: ScriptedLLM
 ) -> None:
+    """Remplace golden set, chemins, LLM et recherche par des faux."""
     golden = tmp_path / "golden.jsonl"
     golden.write_text(OUT.model_dump_json() + "\n", encoding="utf-8")
     monkeypatch.setattr(evaluation, "GOLDEN_PATH", golden)
@@ -155,6 +168,7 @@ def _patch_cli(
 def test_cli_evaluate_writes_the_report_and_gates(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, retriever: Retriever
 ) -> None:
+    """evaluate écrit le rapport, et le seuil fait échouer (code 1)."""
     llm = ScriptedLLM("Réponse [1].", "Réponse [1].", {"in_scope": False})
     _patch_cli(monkeypatch, tmp_path, retriever, llm)
 
@@ -169,8 +183,13 @@ def test_cli_evaluate_writes_the_report_and_gates(
 def test_cli_evaluate_stops_cleanly_on_quota(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, retriever: Retriever
 ) -> None:
+    """Quota dépassé : arrêt propre, code 0."""
+
     class QuotaLLM(ScriptedLLM):
+        """Faux LLM qui répond toujours par une erreur 429."""
+
         def complete(self, system: str, user: str) -> str:
+            """Lève une erreur de quota (HTTP 429)."""
             request = httpx.Request("POST", "https://test")
             raise openai.RateLimitError(
                 "quota", response=httpx.Response(429, request=request), body=None
@@ -183,6 +202,7 @@ def test_cli_evaluate_stops_cleanly_on_quota(
 
 
 def test_report_keeps_the_hand_written_analysis(tmp_path: Path) -> None:
+    """Régénérer le rapport garde la section Analyse."""
     path = tmp_path / "report.md"
     evaluation.write_report([ERASURE], [], path, "m")
     analysis = "## Analyse\n\nÀ garder.\n"

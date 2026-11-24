@@ -13,14 +13,17 @@ class _RecordingModel:
     inputs: list[str] = []
 
     def __init__(self, model: str, cache_dir: str | None = None) -> None:
+        """Ignore le modèle demandé."""
         pass
 
     def embed(self, texts: list[str], **_: object) -> list[np.ndarray]:
+        """Note les textes reçus et renvoie un vecteur fixe."""
         _RecordingModel.inputs.extend(texts)
         return [np.array([1.0, 0.0, 0.0]) for _ in texts]
 
 
 def test_dense_encoder_adds_model_prefixes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Les préfixes requête/document d'embeddinggemma sont ajoutés."""
     monkeypatch.setattr(fastembed, "TextEmbedding", _RecordingModel)
     _RecordingModel.inputs = []
     encoder = LocalDenseEncoder("google/embeddinggemma-300m")
@@ -35,6 +38,7 @@ def test_dense_encoder_adds_model_prefixes(monkeypatch: pytest.MonkeyPatch) -> N
 
 
 def test_dense_encoder_without_known_prefix(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Modèle inconnu : texte envoyé sans préfixe."""
     monkeypatch.setattr(fastembed, "TextEmbedding", _RecordingModel)
     _RecordingModel.inputs = []
     LocalDenseEncoder("some/other-model").embed_documents(["Article 17"])

@@ -19,8 +19,13 @@ if TYPE_CHECKING:
 class LLM(Protocol):
     """Ce dont l'agent a besoin : du texte libre, ou un objet JSON."""
 
-    def complete(self, system: str, user: str) -> str: ...
-    def complete_json(self, system: str, user: str, *, strong: bool = False) -> dict[str, Any]: ...
+    def complete(self, system: str, user: str) -> str:
+        """Texte libre (rédaction de la réponse)."""
+        ...
+
+    def complete_json(self, system: str, user: str, *, strong: bool = False) -> dict[str, Any]:
+        """Objet JSON ; `strong=True` demande le grand modèle."""
+        ...
 
 
 class OpenAICompatibleLLM:
@@ -36,6 +41,7 @@ class OpenAICompatibleLLM:
         max_tokens: int | None = None,
         reasoning_effort: Literal["low"] | None = "low",
     ) -> None:
+        """Client OpenAI pointé sur `base_url`, avec les deux modèles et leurs réglages."""
         # Le SDK réessaie seul sur les erreurs 429 (quota par minute) et les délais dépassés :
         # les offres gratuites mettent parfois une requête en file d'attente plusieurs minutes.
         self.client = OpenAI(

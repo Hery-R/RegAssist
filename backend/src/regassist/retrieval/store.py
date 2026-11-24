@@ -26,6 +26,7 @@ class ChunkStore:
     """Écriture et recherche dans la collection Qdrant."""
 
     def __init__(self, client: QdrantClient, collection: str) -> None:
+        """Client Qdrant (Docker, Cloud ou :memory:) et nom de la collection."""
         self.client = client
         self.collection = collection
 
@@ -90,6 +91,7 @@ class ChunkStore:
         return [Chunk.model_validate(p.payload) for p in response.points]
 
     def count(self) -> int:
+        """Nombre de points dans la collection."""
         return self.client.count(self.collection).count
 
 

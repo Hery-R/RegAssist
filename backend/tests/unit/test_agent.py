@@ -18,6 +18,7 @@ IN_SCOPE = {"in_scope": True, "regulations": ["gdpr", "unknown"]}
 
 
 def test_answer_with_verified_citations(retriever: Retriever) -> None:
+    """Réponse normale : citations vérifiées, numéro inventé [7] ignoré."""
     llm = ScriptedLLM(
         IN_SCOPE,
         {"relevant": [1]},
@@ -33,6 +34,7 @@ def test_answer_with_verified_citations(retriever: Retriever) -> None:
 
 
 def test_fullwidth_citations_from_gpt_oss_are_accepted(retriever: Retriever) -> None:
+    """Les citations 【1】 de gpt-oss sont converties en [1]."""
     llm = ScriptedLLM(IN_SCOPE, {"relevant": [1]}, "Effacement【1】.", {"grounded": True})
     answer = ask(build_graph(llm, retriever), QUESTION)
     assert not answer.refused and answer.text == "Effacement[1]."
@@ -40,6 +42,7 @@ def test_fullwidth_citations_from_gpt_oss_are_accepted(retriever: Retriever) -> 
 
 
 def test_out_of_scope_question_is_refused_without_retrieval(retriever: Retriever) -> None:
+    """Hors périmètre : refus dès route, sans recherche (un seul appel)."""
     llm = ScriptedLLM({"in_scope": False})
     answer = ask(build_graph(llm, retriever), "recette de la tarte tatin")
     assert answer.refused and answer.text == OUT_OF_SCOPE
@@ -47,6 +50,7 @@ def test_out_of_scope_question_is_refused_without_retrieval(retriever: Retriever
 
 
 def test_no_relevant_passage_is_refused(retriever: Retriever) -> None:
+    """Aucun extrait utile : refus NO_SOURCE."""
     llm = ScriptedLLM(IN_SCOPE, {"relevant": []})
     answer = ask(build_graph(llm, retriever), QUESTION)
     assert answer.refused and answer.text == NO_SOURCE
@@ -62,6 +66,7 @@ def test_no_relevant_passage_is_refused(retriever: Retriever) -> None:
 def test_ungrounded_answer_is_refused(
     retriever: Retriever, generated: str, replies_left: list[Any]
 ) -> None:
+    """Réponse sans citation, ou jugée non appuyée : refus UNGROUNDED."""
     llm = ScriptedLLM(IN_SCOPE, {"relevant": [1]}, generated, *replies_left)
     answer = ask(build_graph(llm, retriever), QUESTION)
     assert answer.refused and answer.text == UNGROUNDED
@@ -69,12 +74,14 @@ def test_ungrounded_answer_is_refused(
 
 
 def test_router_filters_on_requested_regulation(retriever: Retriever) -> None:
+    """Le règlement demandé filtre la recherche (DORA seulement)."""
     llm = ScriptedLLM({"in_scope": True, "regulations": ["dora"]}, {"relevant": []})
     ask(build_graph(llm, retriever), "notification")
     assert "DORA" in llm.calls[1] and "RGPD" not in llm.calls[1]
 
 
 def test_retrieval_uses_the_rewritten_query(retriever: Retriever) -> None:
+    """La recherche utilise la reformulation, pas la question brute."""
     route = {"in_scope": True, "regulations": [], "query": "portabilité des données"}
     llm = ScriptedLLM(route, {"relevant": []})
     ask(build_graph(llm, retriever), "puis-je récupérer mes infos chez un autre fournisseur ?")
@@ -82,19 +89,25 @@ def test_retrieval_uses_the_rewritten_query(retriever: Retriever) -> None:
 
 
 def test_build_llm_requires_a_key() -> None:
+    """Sans clé API : erreur explicite."""
     with pytest.raises(RuntimeError, match="LLM_API_KEY"):
         build_llm(Settings(_env_file=None))  # type: ignore[call-arg]
 
 
 def test_openai_compatible_llm_calls_the_right_models(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Texte -> grand modèle ; JSON -> rapide, ou grand si strong."""
     llm = OpenAICompatibleLLM("http://test", "key", "big", "small")
     sent: list[dict[str, Any]] = []
 
     class _Msg:
+        """Imite un choix de réponse du SDK openai."""
+
         def __init__(self, content: str) -> None:
+            """Message avec le contenu donné."""
             self.message = type("M", (), {"content": content})()
 
     def fake_create(**kwargs: Any) -> Any:
+        """Remplace l'appel réseau : note les paramètres, renvoie du JSON."""
         sent.append(kwargs)
         return type("R", (), {"choices": [_Msg('{"ok": true}')]})()
 
@@ -109,6 +122,7 @@ def test_openai_compatible_llm_calls_the_right_models(monkeypatch: pytest.Monkey
 def test_complete_json_asks_again_when_the_json_is_broken(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """JSON cassé : redemandé une fois, puis l'erreur remonte."""
     llm = OpenAICompatibleLLM("http://test", "key", "big", "small")
     replies = ['{"claims": [{"claim', '{"ok": true}', '{"claims', "{"]
     monkeypatch.setattr(llm, "_chat", lambda *_a, **_k: replies.pop(0))
@@ -118,6 +132,7 @@ def test_complete_json_asks_again_when_the_json_is_broken(
 
 
 def test_cli_ask(monkeypatch: pytest.MonkeyPatch, retriever: Retriever) -> None:
+    """La commande ask affiche la réponse et ses sources."""
     llm = ScriptedLLM(IN_SCOPE, {"relevant": [1]}, "Effacement [1].", {"grounded": True})
     monkeypatch.setattr(cli, "build_llm", lambda _: llm)
     monkeypatch.setattr(cli.factory, "build_retriever", lambda _: retriever)

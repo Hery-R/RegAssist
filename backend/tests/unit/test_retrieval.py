@@ -16,6 +16,7 @@ from tests.unit.fakes import CORPUS, FakeDense, FakeSparse, ReverseReranker
 
 @pytest.fixture
 def store() -> ChunkStore:
+    """Collection en mémoire remplie avec le faux corpus."""
     s = ChunkStore(QdrantClient(":memory:"), "test")
     s.recreate(FakeDense.dim)
     s.index(CORPUS, FakeDense(), FakeSparse(), batch_size=2)
@@ -23,17 +24,20 @@ def store() -> ChunkStore:
 
 
 def test_point_id_is_stable_uuid() -> None:
+    """Même id -> même UUID ; ids différents -> UUID différents."""
     assert point_id("gdpr:art-17") == point_id("gdpr:art-17")
     assert point_id("gdpr:art-17") != point_id("gdpr:art-20")
 
 
 def test_index_stores_every_chunk_with_payload(store: ChunkStore) -> None:
+    """Tous les morceaux sont indexés ; recreate vide la collection."""
     assert store.count() == len(CORPUS)
     store.recreate(FakeDense.dim)  # recreate efface les anciennes données
     assert store.count() == 0
 
 
 def test_naive_search_finds_matching_article(store: ChunkStore) -> None:
+    """naive trouve le bon article et rend le morceau complet."""
     retriever = Retriever(store, FakeDense(), FakeSparse())
     results = retriever.search("droit à l'effacement", top_k=1, mode=Mode.NAIVE)
     assert [c.id for c in results] == ["gdpr:art-17"]
@@ -41,12 +45,14 @@ def test_naive_search_finds_matching_article(store: ChunkStore) -> None:
 
 
 def test_hybrid_search_fuses_and_filters(store: ChunkStore) -> None:
+    """hybrid fusionne et respecte le filtre par règlement."""
     retriever = Retriever(store, FakeDense(), FakeSparse())
     results = retriever.search("notification", top_k=5, regulations=["dora"])
     assert [c.id for c in results] == ["dora:art-19"]
 
 
 def test_hybrid_search_fuses_the_reranker_as_a_third_vote(store: ChunkStore) -> None:
+    """Le reranker est fusionné comme 3e vote RRF."""
     query = "notification d'une violation"
     reranker = ReverseReranker()
     results = Retriever(store, FakeDense(), FakeSparse(), reranker).search(query, top_k=5)
@@ -65,6 +71,7 @@ def test_hybrid_search_fuses_the_reranker_as_a_third_vote(store: ChunkStore) -> 
 def test_cli_index_and_search(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, store: ChunkStore
 ) -> None:
+    """Les commandes index et search fonctionnent de bout en bout."""
     processed = tmp_path / "processed"
     processed.mkdir()
     (processed / "chunks.jsonl").write_text(

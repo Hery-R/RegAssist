@@ -23,6 +23,8 @@ if TYPE_CHECKING:
 
 
 class Mode(StrEnum):
+    """Les deux stratégies de recherche."""
+
     NAIVE = "naive"
     HYBRID = "hybrid"
 
@@ -39,6 +41,7 @@ class Retriever:
         sparse: SparseEncoder,
         reranker: Reranker | None = None,
     ) -> None:
+        """Les briques sont injectées : les tests passent des faux."""
         self.store = store
         self.dense = dense
         self.sparse = sparse
