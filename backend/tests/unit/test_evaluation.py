@@ -1,3 +1,5 @@
+"""Tests de l'évaluation : juge, métriques, reprise, parallélisme, CLI."""
+
 from pathlib import Path
 from typing import Any
 
@@ -52,7 +54,7 @@ def test_baseline_answers_from_the_top_passages(retriever: Retriever) -> None:
     graph = build_graph(llm, retriever)
     r = run_one("hybrid", ERASURE, llm, retriever, graph, judge)
     assert r.retrieved[0] == "gdpr:art-17" and len(r.retrieved) == len(CORPUS)
-    assert r.cited == ["gdpr:art-17"]  # [9] does not exist
+    assert r.cited == ["gdpr:art-17"]  # [9] n'existe pas
     assert not r.refused and r.faithfulness == pytest.approx(2 / 3)
 
 
@@ -65,9 +67,9 @@ def test_agentic_keeps_retrieved_and_graded_passages_apart(retriever: Retriever)
     )
     judge = ScriptedLLM(CLAIMS)
     r = run_one("agentic", ERASURE, llm, retriever, build_graph(llm, retriever), judge)
-    assert len(r.retrieved) == len(CORPUS)  # what the search returned
+    assert len(r.retrieved) == len(CORPUS)  # ce que la recherche a renvoyé
     assert r.cited == ["gdpr:art-17"]
-    assert "[1]" in judge.calls[0] and "[2]" not in judge.calls[0]  # only the graded passage
+    assert "[1]" in judge.calls[0] and "[2]" not in judge.calls[0]  # seul l'extrait gardé par grade
 
 
 def test_agentic_refusal_is_not_judged(retriever: Retriever) -> None:
@@ -86,8 +88,8 @@ def test_run_appends_and_resumes(tmp_path: Path) -> None:
         seen.append((config, it.id))
         return result(config, it.id)
 
-    assert evaluation.run(golden, path, fake, limit=1) == 3  # one question, three configs
-    assert evaluation.run(golden, path, fake) == 3  # resumes with the second question only
+    assert evaluation.run(golden, path, fake, limit=1) == 3  # une question, trois configs
+    assert evaluation.run(golden, path, fake) == 3  # reprend avec la 2e question seulement
     assert evaluation.run(golden, path, fake) == 0
     assert len(evaluation.load_results(path)) == 6 and len(set(seen)) == 6
 
@@ -96,7 +98,7 @@ def test_run_evaluates_questions_in_parallel(tmp_path: Path) -> None:
     path = tmp_path / "results.jsonl"
     golden = [item(f"g{i:02}", "q", []) for i in range(8)]
     assert evaluation.run(golden, path, lambda c, it: result(c, it.id), workers=4) == 24
-    results = evaluation.load_results(path)  # every line parses: writes never interleaved
+    results = evaluation.load_results(path)  # chaque ligne se lit : écritures jamais mélangées
     assert {(r.config, r.id) for r in results} == {
         (c, g.id) for c in evaluation.CONFIGS for g in golden
     }
@@ -134,7 +136,7 @@ def test_metrics() -> None:
     assert (m.latency_p50, m.latency_p95) == (2.0, 4.0)
     assert compute_metrics(golden, results, "naive").hit_at_5 == 0.0
     empty = compute_metrics(golden, results, "hybrid")
-    assert empty.questions == 0 and empty.hit_at_5 is None  # shown as "—", not 0%
+    assert empty.questions == 0 and empty.hit_at_5 is None  # affiché « — », pas 0 %
 
 
 def _patch_cli(
@@ -157,7 +159,7 @@ def test_cli_evaluate_writes_the_report_and_gates(
     _patch_cli(monkeypatch, tmp_path, retriever, llm)
 
     ran = CliRunner().invoke(cli.app, ["evaluate", "--min-faithfulness", "0.85"])
-    assert ran.exit_code == 1, ran.output  # agentic answered nothing: faithfulness 0
+    assert ran.exit_code == 1, ran.output  # agentic n'a rien répondu : fidélité 0
     assert "o01 agentic" in ran.output
     report = (tmp_path / "report.md").read_text(encoding="utf-8")
     assert "| Refus corrects (hors corpus) | 0% | 0% | 100% |" in report

@@ -1,7 +1,8 @@
-"""Text -> vectors, computed locally with fastembed (ONNX, no API key, no PyTorch).
+"""Texte -> vecteurs, calculés en local avec fastembed (ONNX : ni clé API, ni PyTorch).
 
-Dense: a multilingual embedding model. Sparse: BM25 with French stemming.
-Each encoder is defined by a small Protocol so tests can swap in fakes.
+Dense : un modèle d'embedding multilingue (le sens). Sparse : BM25 avec racinisation
+française (les mots exacts). Chaque encodeur est décrit par un Protocol : les tests
+le remplacent par un faux.
 """
 
 from __future__ import annotations
@@ -15,34 +16,38 @@ if TYPE_CHECKING:
 
 
 class DenseEncoder(Protocol):
-    dim: int
+    """Ce qu'on attend d'un encodeur dense, quel que soit le modèle."""
+
+    dim: int  # taille des vecteurs (768 pour embeddinggemma)
 
     def embed_documents(self, texts: list[str]) -> list[list[float]]: ...
     def embed_query(self, text: str) -> list[float]: ...
 
 
 class SparseEncoder(Protocol):
+    """Ce qu'on attend d'un encodeur sparse (BM25)."""
+
     def encode_documents(self, texts: list[str]) -> list[models.SparseVector]: ...
     def encode_query(self, text: str) -> models.SparseVector: ...
 
 
-# Retrieval models are trained with a prefix telling queries and documents apart;
-# fastembed documents these prefixes but does not add them, so we do.
-PREFIXES: dict[str, tuple[str, str]] = {  # model: (query prefix, document prefix)
+# Les modèles de recherche sont entraînés avec un préfixe qui distingue requête et
+# document ; fastembed les documente sans les ajouter : on le fait nous-mêmes.
+PREFIXES: dict[str, tuple[str, str]] = {  # modèle : (préfixe requête, préfixe document)
     "google/embeddinggemma-300m": ("task: search result | query: ", "title: none | text: "),
     "intfloat/multilingual-e5-large": ("query: ", "passage: "),
 }
 
 
 class LocalDenseEncoder:
-    """Multilingual sentence embeddings run on CPU, with the model's query/document prefixes."""
+    """Embeddings multilingues sur CPU, avec les préfixes requête/document du modèle."""
 
     def __init__(self, model: str, cache_dir: Path | None = None) -> None:
-        from fastembed import TextEmbedding  # heavy import, only when used
+        from fastembed import TextEmbedding  # import lourd : seulement si on s'en sert
 
         self.model = TextEmbedding(model, cache_dir=str(cache_dir) if cache_dir else None)
         self.query_prefix, self.document_prefix = PREFIXES.get(model, ("", ""))
-        self.dim = len(self.embed_query("dimension probe"))
+        self.dim = len(self.embed_query("dimension probe"))  # on mesure la taille réelle
 
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
         prefixed = [self.document_prefix + t for t in texts]
@@ -53,10 +58,10 @@ class LocalDenseEncoder:
 
 
 class Bm25Encoder:
-    """BM25 term weights with French stemming and stopwords.
+    """Poids BM25 des mots, avec racinisation et mots vides français.
 
-    Qdrant applies the IDF part at query time (sparse vector `modifier=IDF`),
-    so documents only carry term-frequency weights.
+    Qdrant applique la partie IDF au moment de la requête (`modifier=IDF`) :
+    les documents ne portent que la fréquence de chaque mot.
     """
 
     def __init__(self, cache_dir: Path | None = None) -> None:
@@ -74,6 +79,7 @@ class Bm25Encoder:
 
 
 def _to_qdrant(embedding: object) -> models.SparseVector:
+    """Format fastembed (tableaux numpy) -> format Qdrant (listes d'indices et de poids)."""
     return models.SparseVector(
         indices=embedding.indices.tolist(),  # type: ignore[attr-defined]
         values=embedding.values.tolist(),  # type: ignore[attr-defined]

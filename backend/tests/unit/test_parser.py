@@ -1,3 +1,5 @@
+"""Tests du découpage HTML EUR-Lex, sur le mini-règlement d'eurlex_sample."""
+
 import pytest
 
 from regassist.ingestion.models import Chunk, Regulation
@@ -31,13 +33,13 @@ def test_short_article_without_paragraphs_is_one_chunk(chunks: dict[str, Chunk])
     c = chunks["gdpr:art-1"]
     assert c.paragraph is None
     assert c.section is None
-    assert c.text == "Le présent règlement fixe des règles."  # footnote marker removed
+    assert c.text == "Le présent règlement fixe des règles."  # appel de note retiré
 
 
 def test_long_article_is_split_by_point(chunks: dict[str, Chunk]) -> None:
     points = [c for c in chunks.values() if c.number == "2"]
     assert [c.paragraph for c in points] == [str(i) for i in range(1, 11)]
-    assert points[0].text.startswith("Aux fins du présent règlement")  # intro kept
+    assert points[0].text.startswith("Aux fins du présent règlement")  # l'introduction est gardée
     assert chunks["gdpr:art-2:3"].citation == "RGPD, art. 2, §3"
 
 

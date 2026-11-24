@@ -1,7 +1,7 @@
-"""Langfuse tracing: one trace per question, one span per graph step, one generation per LLM call.
+"""Traçage Langfuse : une trace par question, un span par étape, une génération par appel LLM.
 
-Spans come from `@observe` (graph.py) and generations from the `langfuse.openai` client
-(llm.py). Without keys the client is created disabled, so the code runs the same.
+Les spans viennent de `@observe` (graph.py), les générations du client `langfuse.openai`
+(llm.py). Sans clés, le client est créé désactivé : le code tourne pareil.
 """
 
 from __future__ import annotations
@@ -16,10 +16,13 @@ if TYPE_CHECKING:
 
 
 def init_tracing(s: Settings, enabled: bool = True) -> Langfuse:
-    """Create the process-wide Langfuse client that `@observe` and `langfuse.openai` use."""
+    """Crée le client Langfuse global utilisé par `@observe` et `langfuse.openai`.
+
+    `enabled=False` coupe le traçage même avec des clés (l'évaluation : 180 exécutions).
+    """
     secret = s.langfuse_secret_key.get_secret_value() if s.langfuse_secret_key else None
     enabled = enabled and bool(s.langfuse_public_key and secret)
-    if not enabled:  # tracing is optional: silence the "no public_key" warnings of each step
+    if not enabled:  # traçage optionnel : on fait taire l'avertissement « no public_key »
         logging.getLogger("langfuse").setLevel(logging.ERROR + 1)
     return Langfuse(
         public_key=s.langfuse_public_key,

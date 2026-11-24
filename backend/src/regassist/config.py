@@ -1,6 +1,7 @@
-"""Typed configuration read from environment variables or `.env`.
+"""Configuration typée, lue dans les variables d'environnement ou le fichier `.env`.
 
-Fields are added phase by phase, only when a feature actually uses them.
+Chaque champ correspond à une variable du même nom en majuscules (`llm_model` -> LLM_MODEL).
+On n'ajoute un champ que quand une fonctionnalité s'en sert.
 """
 
 from __future__ import annotations
@@ -11,40 +12,43 @@ from pathlib import Path
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# Racine du dépôt : ce fichier est dans backend/src/regassist/, donc 3 niveaux au-dessus.
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
 class Settings(BaseSettings):
+    # extra="ignore" : une variable inconnue dans .env ne fait pas planter l'application.
     model_config = SettingsConfigDict(env_file=REPO_ROOT / ".env", extra="ignore")
 
-    # Local models (fastembed, ONNX): no API key needed for retrieval.
+    # Modèles locaux (fastembed, ONNX) : aucune clé API pour la recherche.
     embedding_model: str = "google/embeddinggemma-300m"
     reranker_model: str = "jinaai/jina-reranker-v2-base-multilingual"
 
-    # Any OpenAI-compatible chat API; defaults to NVIDIA NIM's free developer tier.
+    # N'importe quelle API compatible OpenAI ; par défaut, l'offre gratuite de NVIDIA NIM.
     llm_base_url: str = "https://integrate.api.nvidia.com/v1"
-    llm_api_key: SecretStr | None = None
-    llm_model: str = "nvidia/nemotron-3-ultra-550b-a55b"  # writes the answer
-    llm_fast_model: str = "nvidia/nemotron-3.5-lightning-30b-a3b"  # routing and checks
-    llm_judge_model: str = "minimaxai/minimax-m3.1-flash"  # evaluation judge, another model family
+    llm_api_key: SecretStr | None = None  # SecretStr : jamais affichée en clair dans les logs
+    llm_model: str = "nvidia/nemotron-3-ultra-550b-a55b"  # rédige et vérifie la réponse
+    llm_fast_model: str = "nvidia/nemotron-3.5-lightning-30b-a3b"  # tri de la question/extraits
+    llm_judge_model: str = "minimaxai/minimax-m3.1-flash"  # juge de l'éval, autre famille
 
-    # Tracing is on only when both keys are set (EU cloud region by default).
+    # Traçage Langfuse actif seulement si les deux clés sont présentes (région UE par défaut).
     langfuse_public_key: str | None = None
     langfuse_secret_key: SecretStr | None = None
     langfuse_base_url: str = "https://cloud.langfuse.com"
 
+    # Qdrant : Docker en local (sans clé), Qdrant Cloud en prod (avec clé).
     qdrant_url: str = "http://localhost:6333"
     qdrant_api_key: SecretStr | None = None
     qdrant_collection: str = "regassist"
 
-    data_dir: Path = REPO_ROOT / "data"
+    data_dir: Path = REPO_ROOT / "data"  # HTML bruts, chunks, modèles, résultats d'éval
 
     @property
     def models_dir(self) -> Path:
-        """Where downloaded model weights are cached (git-ignored with the rest of data/)."""
+        """Cache des poids de modèles téléchargés (ignoré par git, comme tout data/)."""
         return self.data_dir / "models"
 
 
-@lru_cache(maxsize=1)
+@lru_cache(maxsize=1)  # lit .env une seule fois ; les tests vident ce cache
 def get_settings() -> Settings:
     return Settings()

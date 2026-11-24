@@ -1,9 +1,10 @@
+# Description du paquet Python et de ses dépendances (gérées par uv).
 [project]
 name = "regassist"
 version = "0.1.0"
 description = "Agentic RAG assistant for EU regulation (AI Act, GDPR, DORA)"
 requires-python = ">=3.11,<3.13"
-dependencies = [
+dependencies = [  # bibliothèques nécessaires à l'exécution
   "beautifulsoup4>=4.15.0",
   "fastembed>=0.9.1",
   "httpx>=0.28.1",
@@ -17,32 +18,36 @@ dependencies = [
   "typer>=0.12",
 ]
 
-[project.scripts]
+[project.scripts]  # crée la commande `regassist`
 regassist = "regassist.cli:app"
 
-[dependency-groups]
+[dependency-groups]  # outils de développement seulement
 dev = ["ruff>=0.7", "mypy>=1.13", "pytest>=8.3", "pytest-cov>=6.0", "pre-commit>=4.0"]
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
+# Ruff : linter et formateur.
 [tool.ruff]
 line-length = 100
 target-version = "py311"
 
 [tool.ruff.lint]
+# E/W style, F erreurs, I imports triés, B pièges courants, UP syntaxe moderne,
+# SIM simplifications, S sécurité.
 select = ["E", "W", "F", "I", "B", "UP", "SIM", "S"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101", "E501"]  # assert is how pytest works; HTML fixtures are long
+"tests/**" = ["S101", "E501"]  # assert = la base de pytest ; HTML d'exemple long
 
 [tool.mypy]
-strict = true
+strict = true  # typage complet exigé partout
 packages = ["regassist"]
 mypy_path = "src"
 plugins = ["pydantic.mypy"]
 
 [tool.pytest.ini_options]
+# Couverture mesurée à chaque lancement ; échec sous 80 %.
 addopts = "-p no:cacheprovider --cov=regassist --cov-report=term-missing --cov-fail-under=80"
-filterwarnings = ["ignore:Payload indexes have no effect in the local Qdrant"]  # tests use :memory:
+filterwarnings = ["ignore:Payload indexes have no effect in the local Qdrant"]  # les tests utilisent Qdrant :memory:

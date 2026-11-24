@@ -1,13 +1,13 @@
-"""The question-answering agent, as a LangGraph state machine.
+"""L'agent questions-réponses, sous forme de machine à états LangGraph.
 
     route ──► retrieve ──► grade ──► generate ──► check ──► END
       │                      │                      │
-      └── out of scope ──────┴── nothing relevant ──┴── not grounded ──► END (refusal)
+      └── hors périmètre ────┴── rien d'utile ──────┴── non appuyée ──► END (refus)
 
-`route` also rewrites the question in the regulation's own vocabulary for retrieval
-("scoring de crédit" -> "évaluer la solvabilité ... note de crédit").
+`route` reformule aussi la question dans le vocabulaire du règlement, pour la recherche
+(« scoring de crédit » -> « évaluer la solvabilité … note de crédit »).
 
-Every step that can fail ends the graph with an explicit refusal instead of a guess.
+Chaque étape qui peut échouer termine le graphe par un refus explicite, plutôt qu'une supposition.
 """
 
 from __future__ import annotations
@@ -29,8 +29,11 @@ if TYPE_CHECKING:
     from regassist.agent.llm import LLM
     from regassist.retrieval.retriever import Retriever
 
-TOP_K = 5
+TOP_K = 5  # nombre d'extraits cherchés pour chaque question
 
+# --- Prompts (en français : le corpus et les utilisateurs le sont) ---------------------
+
+# Étape route : dans le périmètre ? quels règlements ? quelle requête de recherche ?
 ROUTE_PROMPT = """Tu tries les questions posées à un assistant qui connaît UNIQUEMENT trois \
 règlements européens : l'AI Act (code "aiact"), le RGPD (code "gdpr") et DORA (code "dora").
 Réponds en JSON : {"in_scope": true|false, "regulations": [codes], "query": "..."}
@@ -42,21 +45,25 @@ termes exacts qu'emploie le texte officiel sur ce sujet, pour un moteur de reche
 Exemple : « Le scoring de crédit par IA est-il à haut risque ? » → « systèmes d'IA destinés à \
 évaluer la solvabilité des personnes physiques ou à établir leur note de crédit »."""
 
+# Étape grade : quels extraits trouvés servent vraiment à répondre ?
 GRADE_PROMPT = """On te donne une question et des extraits numérotés de règlements européens.
 Réponds en JSON : {"relevant": [numéros des extraits utiles pour répondre]}
 Un extrait est utile s'il contient une partie de la réponse, ou une règle, une définition ou une \
 liste nécessaire pour y répondre. [] seulement si aucun extrait n'aide à répondre."""
 
+# Étape generate : rédiger en citant [n] (réutilisé tel quel par naive/hybrid dans l'éval).
 GENERATE_PROMPT = """Tu es RegAssist, assistant en réglementation européenne.
 Réponds en français, de façon précise et concise, UNIQUEMENT à partir des extraits fournis.
 - Après chaque affirmation, cite l'extrait qui la justifie avec son numéro entre crochets : [1].
 - N'invente aucune référence. Si les extraits ne suffisent pas, dis ce qui manque.
 - Ce n'est pas un avis juridique : ne donne pas de conseil personnalisé."""
 
+# Étape check : la réponse rédigée est-elle entièrement appuyée par les extraits ?
 CHECK_PROMPT = """On te donne des extraits numérotés et une réponse qui les cite.
 Vérifie que chaque affirmation de la réponse est appuyée par les extraits.
 Réponds en JSON : {"grounded": true|false}"""
 
+# --- Les trois refus possibles, affichés tels quels à l'utilisateur ---------------------
 OUT_OF_SCOPE = (
     "Je ne peux répondre qu'aux questions sur l'AI Act, le RGPD et DORA. "
     "Votre question semble sortir de ce périmètre."
@@ -72,28 +79,38 @@ UNGROUNDED = (
 
 
 class Citation(BaseModel):
-    number: int  # the [n] used in the answer text
+    """Une source citée dans la réponse."""
+
+    number: int  # le [n] utilisé dans le texte de la réponse
     id: str
-    citation: str  # "RGPD, art. 17, §1"
+    citation: str  # « RGPD, art. 17, §1 »
     url: str
 
 
 class Answer(BaseModel):
+    """Ce que l'agent renvoie : un texte cité, ou un refus."""
+
     text: str
     citations: list[Citation]
     refused: bool
 
 
 class State(TypedDict, total=False):
+    """L'état qui circule d'une étape à l'autre ; chaque étape n'en renvoie qu'une partie.
+
+    total=False : toutes les clés sont optionnelles (elles se remplissent au fil du graphe).
+    """
+
     question: str
-    search_query: str  # the question rewritten in the regulation's vocabulary
+    search_query: str  # la question reformulée dans le vocabulaire du règlement
     regulations: list[str]
     chunks: list[Chunk]
     answer: str
-    refusal: str
+    refusal: str  # présent = le graphe s'arrête et renvoie ce refus
 
 
 def passages(chunks: list[Chunk]) -> str:
+    """Extraits numérotés pour le prompt : « [1] RGPD, art. 17, §1 — Titre \\n texte »."""
     return "\n\n".join(
         f"[{i}] {c.citation}{f' — {c.title}' if c.title else ''}\n{c.text}"
         for i, c in enumerate(chunks, start=1)
@@ -101,21 +118,25 @@ def passages(chunks: list[Chunk]) -> str:
 
 
 def normalize_citations(text: str) -> str:
-    """Some models (gpt-oss) cite as 【1】 instead of [1]: unify to [1]."""
+    """Certains modèles (gpt-oss) citent 【1】 au lieu de [1] : on unifie en [1]."""
     return re.sub(r"【\s*(\d+)\s*】", r"[\1]", text)
 
 
 def cited_numbers(text: str) -> set[int]:
+    """Les numéros [n] présents dans le texte."""
     return {int(n) for n in re.findall(r"\[(\d+)\]", text)}
 
 
 def build_graph(llm: LLM, retriever: Retriever) -> CompiledStateGraph[State, None, State, State]:
+    """Assemble les 5 étapes ; `llm` et `retriever` sont injectés (de faux dans les tests)."""
+
     def route(state: State) -> State:
         decision = llm.complete_json(ROUTE_PROMPT, state["question"])
         if not decision.get("in_scope", False):
             return {"refusal": OUT_OF_SCOPE}
         known = {r.code for r in REGULATIONS}
-        codes = [r for r in decision.get("regulations", []) if r in known]
+        codes = [r for r in decision.get("regulations", []) if r in known]  # codes inventés ignorés
+        # Pas de reformulation ? On cherche avec la question d'origine.
         return {"regulations": codes, "search_query": decision.get("query") or state["question"]}
 
     def retrieve(state: State) -> State:
@@ -136,16 +157,18 @@ def build_graph(llm: LLM, retriever: Retriever) -> CompiledStateGraph[State, Non
         return {"answer": normalize_citations(llm.complete(GENERATE_PROMPT, user))}
 
     def check(state: State) -> State:
+        # 1) Contrôle en code, gratuit : au moins un [n] qui renvoie à un vrai extrait.
         valid = cited_numbers(state["answer"]) & set(range(1, len(state["chunks"]) + 1))
-        if not valid:  # an answer citing nothing (or only invented numbers) is not grounded
+        if not valid:  # aucune citation (ou seulement des numéros inventés) : non appuyée
             return {"refusal": UNGROUNDED}
+        # 2) Contrôle par le LLM : chaque affirmation est-elle appuyée ?
         user = f"Extraits :\n\n{passages(state['chunks'])}\n\nRéponse :\n{state['answer']}"
-        # The strong model checks: the fast one flip-flopped on the same answer (phase 4).
+        # Le grand modèle vérifie : le rapide changeait d'avis sur la même réponse (phase 4).
         grounded = llm.complete_json(CHECK_PROMPT, user, strong=True).get("grounded", False)
         return {} if grounded else {"refusal": UNGROUNDED}
 
     def stop_if_refused(next_node: str) -> Callable[[State], str]:
-        """Conditional edge: go to `next_node`, or end the graph when a refusal was set."""
+        """Arête conditionnelle : aller à `next_node`, ou finir le graphe s'il y a un refus."""
         return lambda state: END if state.get("refusal") else next_node
 
     graph = StateGraph(State)
@@ -156,7 +179,8 @@ def build_graph(llm: LLM, retriever: Retriever) -> CompiledStateGraph[State, Non
         ("generate", generate),
         ("check", check),
     ]:
-        graph.add_node(name, observe(name=name)(node))  # one Langfuse span per step
+        graph.add_node(name, observe(name=name)(node))  # un span Langfuse par étape
+    # Les arêtes : le chemin normal, avec une sortie possible après route et grade.
     graph.add_edge(START, "route")
     graph.add_conditional_edges("route", stop_if_refused("retrieve"))
     graph.add_edge("retrieve", "grade")
@@ -166,16 +190,17 @@ def build_graph(llm: LLM, retriever: Retriever) -> CompiledStateGraph[State, Non
     return graph.compile()
 
 
+# Racine de la trace Langfuse ; entrée/sortie enregistrées à la main (lisibles, sans le graphe).
 @observe(name="ask", as_type="agent", capture_input=False, capture_output=False)
 def ask(graph: CompiledStateGraph[State, None, State, State], question: str) -> Answer:
-    """Run the graph; the Langfuse trace records the question and the final answer."""
+    """Exécute le graphe ; la trace Langfuse garde la question et la réponse finale."""
     answer = answer_from(cast("State", graph.invoke({"question": question})))
     get_client().update_current_span(input=question, output=answer.model_dump())
     return answer
 
 
 def answer_from(state: State) -> Answer:
-    """Turn the graph's final state into the public answer: a refusal or a cited text."""
+    """État final du graphe -> réponse publique : un refus, ou un texte avec ses citations."""
     if state.get("refusal"):
         return Answer(text=state["refusal"], citations=[], refused=True)
     return Answer(
@@ -184,10 +209,10 @@ def answer_from(state: State) -> Answer:
 
 
 def citations(text: str, chunks: list[Chunk]) -> list[Citation]:
-    """The [n] markers of `text` that point to one of `chunks`; invented numbers are dropped."""
+    """Les [n] du texte qui renvoient à un extrait ; les numéros inventés sont ignorés."""
     return [
         Citation(number=n, id=c.id, citation=c.citation, url=c.url)
         for n in sorted(cited_numbers(text))
         if 1 <= n <= len(chunks)
-        for c in [chunks[n - 1]]
+        for c in [chunks[n - 1]]  # astuce : nommer chunks[n - 1] dans la compréhension
     ]

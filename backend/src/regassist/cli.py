@@ -1,4 +1,7 @@
-"""`regassist` command-line entry point. Commands are added phase by phase."""
+"""Point d'entrée en ligne de commande `regassist`. Les commandes s'ajoutent phase par phase.
+
+Les docstrings des commandes servent aussi de texte d'aide (`regassist --help`).
+"""
 
 from __future__ import annotations
 
@@ -20,17 +23,17 @@ from regassist.ingestion.pipeline import load_chunks
 from regassist.retrieval import factory
 from regassist.retrieval.retriever import Mode
 
-app = typer.Typer(no_args_is_help=True)
+app = typer.Typer(no_args_is_help=True)  # sans argument : affiche l'aide
 
 
 @app.callback()
 def main() -> None:
-    """RegAssist — agentic RAG over EU regulation."""
+    """RegAssist : RAG agentique sur la réglementation européenne."""
 
 
 @app.command()
 def version() -> None:
-    """Print the package version."""
+    """Affiche la version du paquet."""
     typer.echo(__version__)
 
 
@@ -38,10 +41,11 @@ def version() -> None:
 def ingest(
     force: Annotated[bool, typer.Option(help="Re-download even if files exist.")] = False,
 ) -> None:
-    """Download the regulations from EUR-Lex and write data/processed/chunks.jsonl."""
+    """Télécharge les règlements sur EUR-Lex et écrit data/processed/chunks.jsonl."""
     data = get_settings().data_dir
     out = data / "processed" / "chunks.jsonl"
     chunks = run_ingest(data / "raw", out, force)
+    # Petit bilan : nombre de morceaux par règlement et par type.
     for (reg, kind), n in sorted(Counter((c.regulation, c.kind) for c in chunks).items()):
         typer.echo(f"{reg:6} {kind:8} {n:5}")
     typer.echo(f"{len(chunks)} chunks -> {out}")
@@ -49,12 +53,12 @@ def ingest(
 
 @app.command()
 def index() -> None:
-    """Embed every chunk (dense + BM25) and (re)build the Qdrant collection."""
+    """Calcule les vecteurs (dense + BM25) de chaque morceau et reconstruit la collection Qdrant."""
     s = get_settings()
     chunks = load_chunks(s.data_dir / "processed" / "chunks.jsonl")
     dense = factory.build_dense(s)
     store = factory.build_store(s)
-    store.recreate(dense.dim)
+    store.recreate(dense.dim)  # on repart d'une collection vide
     typer.echo(f"Indexing {len(chunks)} chunks into '{s.qdrant_collection}' ({s.embedding_model})…")
     start = time.perf_counter()
     store.index(chunks, dense, factory.build_sparse(s))
@@ -70,25 +74,25 @@ def search(
         list[str] | None, typer.Option(help="Filter: aiact, gdpr, dora (repeatable).")
     ] = None,
 ) -> None:
-    """Search the regulations and print the best chunks."""
+    """Cherche dans les règlements et affiche les meilleurs morceaux (sans LLM)."""
     retriever = factory.build_retriever(get_settings(), rerank=mode is Mode.HYBRID)
     start = time.perf_counter()
     results = retriever.search(query, top_k, mode, regulation or None)
     typer.echo(f"{len(results)} results in {time.perf_counter() - start:.2f}s\n")
     for i, chunk in enumerate(results, start=1):
         typer.echo(f"{i}. [{chunk.id}] {chunk.citation} — {chunk.title or ''}")
-        typer.echo(f"   {chunk.text[:200].replace(chr(10), ' ')}…\n")
+        typer.echo(f"   {chunk.text[:200].replace(chr(10), ' ')}…\n")  # aperçu sur une ligne
 
 
 @app.command()
 def ask(question: str) -> None:
-    """Answer a question with cited articles, or refuse explicitly."""
+    """Répond à une question en citant les articles, ou refuse explicitement."""
     s = get_settings()
     langfuse = init_tracing(s)
     graph = build_graph(build_llm(s), factory.build_retriever(s))
     start = time.perf_counter()
     answer = run_agent(graph, question)
-    langfuse.flush()  # traces are sent in the background: send them before the process exits
+    langfuse.flush()  # les traces partent en arrière-plan : on les envoie avant de quitter
     typer.echo(f"{answer.text}\n")
     for c in answer.citations:
         typer.echo(f"[{c.number}] {c.citation} — {c.url}")
@@ -105,16 +109,18 @@ def evaluate(
     ] = None,
     workers: Annotated[int, typer.Option(help="Questions evaluated at the same time.")] = 4,
 ) -> None:
-    """Run the golden set on naive / hybrid / agentic (resumable) and write eval/report.md."""
+    """Passe le golden set en naive / hybrid / agentic (avec reprise) et écrit eval/report.md."""
     s = get_settings()
-    init_tracing(s, enabled=False)  # 180 runs would flood the traces
+    init_tracing(s, enabled=False)  # 180 exécutions noieraient les traces
     golden = evaluation.load_golden(evaluation.GOLDEN_PATH)
     results_path = s.data_dir / "eval" / "results.jsonl"
+    # Plus de réessais qu'en usage normal : une évaluation longue croise forcément des 429.
     llm, judge = build_llm(s, max_retries=8), build_judge(s, max_retries=8)
     retriever = factory.build_retriever(s)
     graph = build_graph(llm, retriever)
 
     def run_item(config: evaluation.Config, item: evaluation.GoldenItem) -> evaluation.Result:
+        """Évalue une paire (config, question) et affiche une ligne de progression."""
         result = evaluation.run_one(config, item, llm, retriever, graph, judge)
         status = "refus" if result.refused else f"faithfulness {result.faithfulness}"
         typer.echo(f"{item.id} {config:8} {result.latency_s:5.1f}s  {status}")
@@ -123,17 +129,19 @@ def evaluate(
     try:
         added = evaluation.run(golden, results_path, run_item, limit, workers)
         typer.echo(f"\n{added} new results saved in {results_path}")
-    except openai.RateLimitError as e:
+    except openai.RateLimitError as e:  # quota épuisé malgré les réessais : arrêt propre
         typer.echo(f"\nLLM quota reached ({e.message})")
         typer.echo("Results so far are saved. Run the command again later.")
 
+    # Le rapport est toujours recalculé à partir de tout le fichier de résultats.
     results = evaluation.load_results(results_path)
     models = (
         f"réponse et vérification {s.llm_model}, tri {s.llm_fast_model}, juge {s.llm_judge_model}"
     )
     metrics = evaluation.write_report(golden, results, evaluation.REPORT_PATH, models)
     typer.echo(evaluation.REPORT_PATH.read_text(encoding="utf-8").split("## Définitions")[0])
-    faithfulness = metrics["agentic"].faithfulness or 0.0  # nothing measured counts as failing
+    # Seuil pour la CI : « rien de mesuré » compte comme un échec.
+    faithfulness = metrics["agentic"].faithfulness or 0.0
     if min_faithfulness is not None and faithfulness < min_faithfulness:
         typer.echo(f"Agentic faithfulness below {min_faithfulness}")
-        raise typer.Exit(1)
+        raise typer.Exit(1)  # code de sortie 1 = la CI échoue

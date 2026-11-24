@@ -1,3 +1,5 @@
+"""Tests de la configuration : valeurs par défaut et secrets masqués."""
+
 import pytest
 
 from regassist.config import Settings, get_settings

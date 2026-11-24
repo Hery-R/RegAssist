@@ -1,3 +1,5 @@
+"""Tests de la commande `regassist version`."""
+
 from typer.testing import CliRunner
 
 from regassist import __version__

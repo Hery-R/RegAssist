@@ -1,10 +1,12 @@
-"""A tiny regulation in EUR-Lex HTML format, covering every structure the parser handles."""
+"""Un mini-règlement au format HTML EUR-Lex, avec toutes les structures que gère le parser."""
 
 
 def point(label: str, text: str) -> str:
+    """Un point « a) texte » : tableau à deux cellules, comme sur EUR-Lex."""
     return f'<table><tbody><tr><td><p class="oj-normal">{label}</p></td><td><p class="oj-normal">{text}</p></td></tr></tbody></table>'
 
 
+# 10 définitions longues : l'article 2 dépasse la taille max et sera découpé par point.
 DEFINITIONS = "".join(
     point(f"{i})", f"«terme {i}», une définition assez longue. " * 5) for i in range(1, 11)
 )

@@ -1,4 +1,4 @@
-"""Build the retrieval components from settings (shared by the CLI, the API and the eval)."""
+"""Construit les briques de recherche depuis la config (partagé par CLI, API et évaluation)."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from regassist.retrieval.store import ChunkStore
 
 
 def build_store(s: Settings) -> ChunkStore:
+    # Pas de clé en local (Docker) ; une clé pour Qdrant Cloud.
     api_key = s.qdrant_api_key.get_secret_value() if s.qdrant_api_key else None
     return ChunkStore(QdrantClient(url=s.qdrant_url, api_key=api_key), s.qdrant_collection)
 
@@ -25,6 +26,7 @@ def build_sparse(s: Settings) -> Bm25Encoder:
 
 
 def build_retriever(s: Settings, rerank: bool = True) -> Retriever:
+    """Le moteur de recherche complet ; `rerank=False` évite de charger le reranker."""
     return Retriever(
         store=build_store(s),
         dense=build_dense(s),

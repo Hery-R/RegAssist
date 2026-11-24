@@ -5,8 +5,8 @@ __pycache__/
 .ruff_cache/
 .coverage
 
-# Secrets
+# Secrets : ne jamais committer les clés
 .env
 
-# Downloaded and generated data (rebuild with `regassist ingest`)
+# Données téléchargées et générées (à refaire avec `regassist ingest`)
 data/
