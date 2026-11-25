@@ -17,4 +17,7 @@ uv run pytest
 uv run regassist ingest       # télécharge et découpe les 3 règlements (EUR-Lex)
 uv run regassist index        # calcule les vecteurs et remplit Qdrant (~30 min sur CPU)
 uv run regassist ask "Dans quel délai notifier une violation de données ?"
+uv run regassist classify "Une banque refuse automatiquement des crédits avec une IA"
 ```
+
+`classify` renvoie le niveau de risque AI Act (interdit, haut, limité, minimal) en JSON validé, avec les articles qui le justifient.
