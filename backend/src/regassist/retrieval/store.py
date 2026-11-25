@@ -90,6 +90,14 @@ class ChunkStore:
         )
         return [Chunk.model_validate(p.payload) for p in response.points]
 
+    def get(self, chunk_ids: list[str]) -> list[Chunk]:
+        """Morceaux lus directement par leur id, dans l'ordre demandé (absents ignorés)."""
+        records = self.client.retrieve(
+            self.collection, ids=[point_id(cid) for cid in chunk_ids], with_payload=True
+        )
+        by_id = {c.id: c for c in (Chunk.model_validate(r.payload) for r in records)}
+        return [by_id[cid] for cid in chunk_ids if cid in by_id]
+
     def count(self) -> int:
         """Nombre de points dans la collection."""
         return self.client.count(self.collection).count
