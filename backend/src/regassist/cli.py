@@ -13,6 +13,7 @@ import openai
 import typer
 
 from regassist import __version__, evaluation
+from regassist.agent import classifier
 from regassist.agent.graph import ask as run_agent
 from regassist.agent.graph import build_graph
 from regassist.agent.llm import build_judge, build_llm
@@ -97,6 +98,33 @@ def ask(question: str) -> None:
     for c in answer.citations:
         typer.echo(f"[{c.number}] {c.citation} — {c.url}")
     typer.echo(f"\n({time.perf_counter() - start:.1f}s)")
+
+
+@app.command()
+def classify(description: str) -> None:
+    """Classe un système d'IA selon l'AI Act et affiche le résultat en JSON."""
+    s = get_settings()
+    langfuse = init_tracing(s)
+    result = classifier.classify(build_llm(s), factory.build_retriever(s), description)
+    langfuse.flush()
+    typer.echo(result.model_dump_json(indent=2))  # JSON validé par Pydantic
+
+
+@app.command("classify-eval")
+def classify_eval() -> None:
+    """Passe les cas de eval/classification.jsonl et affiche la justesse du classifieur."""
+    s = get_settings()
+    init_tracing(s, enabled=False)
+    llm, retriever = build_llm(s, max_retries=8), factory.build_retriever(s)
+    cases = classifier.load_cases(classifier.CASES_PATH)
+    correct = 0
+    for case in cases:
+        got = classifier.classify(llm, retriever, case.description)
+        ok = got.risk_level == case.expected
+        correct += ok
+        flag = "ok " if ok else "NON"  # NON = mauvais niveau, à relire
+        typer.echo(f"{flag} {case.id} attendu {case.expected:10} obtenu {got.risk_level:10}")
+    typer.echo(f"\n{correct}/{len(cases)} niveaux corrects")
 
 
 @app.command()
