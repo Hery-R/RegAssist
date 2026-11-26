@@ -45,6 +45,9 @@ class Settings(BaseSettings):
 
     data_dir: Path = REPO_ROOT / "data"  # HTML bruts, chunks, modèles, résultats d'éval
 
+    # Sites autorisés à appeler l'API depuis un navigateur (le front Next.js en local).
+    cors_origins: list[str] = ["http://localhost:3000"]
+
     @property
     def models_dir(self) -> Path:
         """Cache des poids de modèles téléchargés (ignoré par git, comme tout data/)."""

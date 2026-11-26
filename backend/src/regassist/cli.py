@@ -128,6 +128,17 @@ def classify_eval() -> None:
 
 
 @app.command()
+def serve(
+    host: Annotated[str, typer.Option(help="0.0.0.0 inside Docker.")] = "127.0.0.1",
+    port: Annotated[int, typer.Option()] = 8000,
+) -> None:
+    """Lance l'API HTTP (documentation interactive sur /docs)."""
+    import uvicorn  # importé ici : les autres commandes n'en ont pas besoin
+
+    uvicorn.run("regassist.api:app", host=host, port=port)
+
+
+@app.command()
 def evaluate(
     limit: Annotated[
         int | None, typer.Option(help="Evaluate at most N new questions (all 3 configs each).")
