@@ -6,6 +6,7 @@ description = "Agentic RAG assistant for EU regulation (AI Act, GDPR, DORA)"
 requires-python = ">=3.11,<3.13"  # versions testées
 dependencies = [  # bibliothèques nécessaires à l'exécution
   "beautifulsoup4>=4.15.0",  # lecture du HTML EUR-Lex
+  "fastapi>=0.165.0",
   "fastembed>=0.9.1",  # embeddings, BM25, reranker en local (ONNX)
   "httpx>=0.28.1",  # téléchargement HTTP
   "langfuse>=5.2.0",  # traçage des appels LLM
@@ -16,13 +17,20 @@ dependencies = [  # bibliothèques nécessaires à l'exécution
   "pydantic-settings>=2.6",  # config depuis .env
   "qdrant-client>=1.20.0",  # base vectorielle
   "typer>=0.12",  # ligne de commande
+  "uvicorn>=0.54.0",
 ]
 
 [project.scripts]  # crée la commande `regassist`
 regassist = "regassist.cli:app"
 
 [dependency-groups]  # outils de développement seulement
-dev = ["ruff>=0.7", "mypy>=1.13", "pytest>=8.3", "pytest-cov>=6.0", "pre-commit>=4.0"]
+dev = [
+    "ruff>=0.7",
+    "mypy>=1.13",
+    "pytest>=8.3",
+    "pytest-cov>=6.0",
+    "pre-commit>=4.0",
+]
 
 [build-system]  # outil qui construit le paquet
 requires = ["hatchling"]
