@@ -21,3 +21,19 @@ uv run regassist classify "Une banque refuse automatiquement des crédits avec u
 ```
 
 `classify` renvoie le niveau de risque AI Act (interdit, haut, limité, minimal) en JSON validé, avec les articles qui le justifient.
+
+## API HTTP
+
+```bash
+uv run regassist serve        # http://127.0.0.1:8000, documentation interactive sur /docs
+curl -N -X POST http://127.0.0.1:8000/ask -H "Content-Type: application/json" \
+  -d '{"question": "Dans quel délai notifier une violation de données ?"}'
+```
+
+| Route | Rôle |
+|---|---|
+| `GET /health` | le serveur répond |
+| `POST /ask` | flux SSE : un événement `step` par étape de l'agent, puis `answer` (ou `error`) |
+| `POST /classify` | niveau de risque AI Act, en JSON |
+
+La réponse est envoyée d'un bloc après l'étape de vérification : on diffuse la progression, jamais un texte encore non vérifié.
