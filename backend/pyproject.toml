@@ -12,6 +12,7 @@ dependencies = [  # bibliothèques nécessaires à l'exécution
   "langfuse>=5.2.0",  # traçage des appels LLM
   "langgraph>=1.2.23",  # graphe de l'agent
   "lxml>=6.1.3",  # parseur HTML rapide pour BeautifulSoup
+  "mcp>=2.3.0",
   "openai>=3.55.1",  # client des API compatibles OpenAI (NIM)
   "pydantic>=2.9",  # modèles de données validés
   "pydantic-settings>=2.6",  # config depuis .env
