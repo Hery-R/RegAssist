@@ -139,6 +139,14 @@ def serve(
 
 
 @app.command()
+def mcp() -> None:
+    """Lance le serveur MCP sur stdin/stdout (à déclarer dans Claude Desktop ou un IDE)."""
+    from regassist.mcp_server import create_server  # le SDK MCP n'est chargé qu'ici
+
+    create_server().run()  # transport stdio par défaut
+
+
+@app.command()
 def evaluate(
     limit: Annotated[
         int | None, typer.Option(help="Evaluate at most N new questions (all 3 configs each).")

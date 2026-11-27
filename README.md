@@ -37,3 +37,28 @@ curl -N -X POST http://127.0.0.1:8000/ask -H "Content-Type: application/json" \
 | `POST /classify` | niveau de risque AI Act, en JSON |
 
 La réponse est envoyée d'un bloc après l'étape de vérification : on diffuse la progression, jamais un texte encore non vérifié.
+
+## Serveur MCP
+
+RegAssist peut servir d'outil à un autre assistant (Claude Desktop, un IDE…) via le protocole MCP. Trois outils en lecture seule :
+
+| Outil | Rôle |
+|---|---|
+| `search_regulations` | passages bruts des règlements, sans LLM |
+| `ask_regulation` | réponse citée de l'agent, ou refus |
+| `classify_ai_system` | niveau de risque AI Act en JSON |
+
+Déclaration dans Claude Desktop (`claude_desktop_config.json`), en adaptant le chemin :
+
+```json
+{
+  "mcpServers": {
+    "regassist": {
+      "command": "uv",
+      "args": ["run", "--directory", "C:/chemin/vers/RegAssist/backend", "regassist", "mcp"]
+    }
+  }
+}
+```
+
+Qdrant doit tourner (`docker compose up -d qdrant`) et `.env` contenir la clé LLM.
