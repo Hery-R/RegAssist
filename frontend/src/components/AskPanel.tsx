@@ -5,26 +5,32 @@ import { useEffect, useRef, useState } from "react";
 import { CitedText, Sources } from "@/components/Sources";
 import { type Answer, STEPS, type Step, streamAsk } from "@/lib/api";
 
+// Questions cliquables pour une démo rapide.
 const EXAMPLES = [
   "Dans quel délai notifier une violation de données à l'autorité ?",
   "Le scoring de crédit par IA est-il un système à haut risque ?",
   "Qu'est-ce qu'un test de pénétration fondé sur la menace dans DORA ?",
 ];
 
+// Onglet « Poser une question » : saisie, progression en direct, réponse citée.
 export function AskPanel() {
+  // useState : chaque changement de valeur redessine le composant.
   const [question, setQuestion] = useState("");
   const [done, setDone] = useState<Step[]>([]); // étapes terminées, dans l'ordre
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(false); // bloque les boutons pendant la requête
+  // useRef : garde le contrôleur d'annulation sans redessiner.
   const abort = useRef<AbortController | null>(null);
 
   useEffect(() => () => abort.current?.abort(), []); // page quittée : on coupe le flux
 
+  // Envoie la question et met à jour l'affichage à chaque événement reçu.
   async function ask(q: string) {
     abort.current?.abort(); // une nouvelle question annule la précédente
     const controller = new AbortController();
     abort.current = controller;
+    // On repart d'un affichage vide.
     setQuestion(q);
     setDone([]);
     setAnswer(null);
@@ -32,6 +38,7 @@ export function AskPanel() {
     setLoading(true);
     try {
       for await (const event of streamAsk(q, controller.signal)) {
+        // forme (d) => … : part de la valeur la plus récente de `done`
         if (event.type === "step") setDone((d) => [...d, event.node]);
         else if (event.type === "answer") setAnswer(event.answer);
         else setError(event.message);
@@ -40,12 +47,14 @@ export function AskPanel() {
       // réseau coupé ou API éteinte ; une annulation volontaire n'est pas une erreur
       if (!controller.signal.aborted) setError("Impossible de joindre l'API RegAssist.");
     } finally {
+      // Seule la requête en cours débloque les boutons, pas une ancienne annulée.
       if (abort.current === controller) setLoading(false);
     }
   }
 
   return (
     <section className="space-y-4">
+      {/* preventDefault : pas de rechargement de page à l'envoi du formulaire */}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -56,7 +65,7 @@ export function AskPanel() {
         <input
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
-          maxLength={1000}
+          maxLength={1000} // même limite que l'API (qui revérifie de son côté)
           placeholder="Posez une question sur l'AI Act, le RGPD ou DORA"
           aria-label="Question"
           className="flex-1 rounded-md border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700"
@@ -82,6 +91,7 @@ export function AskPanel() {
         ))}
       </div>
 
+      {/* Progression visible tant qu'il n'y a ni réponse ni erreur */}
       {(loading || done.length > 0) && !answer && !error && <Progress done={done} />}
 
       {error && (
@@ -90,6 +100,7 @@ export function AskPanel() {
         </p>
       )}
 
+      {/* Un refus est encadré en orange : visible, mais ce n'est pas une erreur */}
       {answer && (
         <article
           className={`rounded-md border p-4 ${
@@ -109,10 +120,12 @@ export function AskPanel() {
 
 // Les 5 étapes de l'agent : faites, en cours, ou à venir.
 function Progress({ done }: { done: Step[] }) {
-  const steps = Object.keys(STEPS) as Step[];
+  const steps = Object.keys(STEPS) as Step[]; // les 5 étapes, dans l'ordre du graphe
   return (
+    // aria-live : un lecteur d'écran annonce chaque étape qui avance
     <ol aria-live="polite" className="space-y-1 text-sm">
       {steps.map((step, i) => {
+        // La première étape non terminée est celle en cours.
         const state = done.includes(step) ? "done" : i === done.length ? "running" : "todo";
         return (
           <li key={step} className={state === "todo" ? "text-zinc-400" : ""}>

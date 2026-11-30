@@ -1,6 +1,7 @@
 // Page d'accueil : composant serveur (rendu statique), l'interactif est dans <Assistant />.
 import { Assistant } from "@/components/Assistant";
 
+// Route « / » : en-tête, les deux onglets, avertissement juridique.
 export default function Home() {
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 space-y-6 px-4 py-10">

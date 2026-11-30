@@ -3,6 +3,7 @@ import Markdown from "react-markdown";
 
 import { type Citation, linkCitations } from "@/lib/api";
 
+// Texte du LLM rendu en Markdown ; le HTML brut n'est pas interprété (pas d'injection de script).
 export function CitedText({ text, citations }: { text: string; citations: Citation[] }) {
   return (
     <div className="prose-answer">
@@ -11,8 +12,9 @@ export function CitedText({ text, citations }: { text: string; citations: Citati
   );
 }
 
+// Liste numérotée des sources ; id="source-n" est la cible des liens [n] du texte.
 export function Sources({ citations }: { citations: Citation[] }) {
-  if (citations.length === 0) return null;
+  if (citations.length === 0) return null; // refus ou aucune source : rien à afficher
   return (
     <ol className="mt-4 space-y-1 border-t border-zinc-200 pt-3 text-sm dark:border-zinc-800">
       {citations.map((c) => (
