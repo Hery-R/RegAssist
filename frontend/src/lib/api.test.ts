@@ -3,7 +3,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { type AskEvent, classify, linkCitations, parseSSE, streamAsk } from "@/lib/api";
 
+// Une réponse avec un accent (« é ») pour tester le décodage UTF-8.
 const ANSWER = { text: "Délai de 72 heures [1].", citations: [], refused: false };
+// Ce que l'API enverrait : une étape, puis la réponse.
 const STREAM = [
   'event: step\ndata: {"node": "route"}\n\n',
   `event: answer\ndata: ${JSON.stringify(ANSWER)}\n\n`,
@@ -17,16 +19,17 @@ function fakeFetch(chunks: Uint8Array[], status = 200) {
       controller.close();
     },
   });
-  vi.stubGlobal("fetch", vi.fn(async () => new Response(body, { status })));
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(body, { status }))); // remplace fetch
 }
 
+// Lit tout le générateur et renvoie la liste des événements.
 async function collect(gen: AsyncGenerator<AskEvent>): Promise<AskEvent[]> {
   const out: AskEvent[] = [];
   for await (const e of gen) out.push(e);
   return out;
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => vi.unstubAllGlobals()); // remet le vrai fetch après chaque test
 
 describe("parseSSE", () => {
   it("garde de côté un événement incomplet", () => {
@@ -43,8 +46,10 @@ describe("parseSSE", () => {
 
 describe("streamAsk", () => {
   it("reconstitue les événements coupés n'importe où, même au milieu d'un accent", async () => {
-    const bytes = new TextEncoder().encode(STREAM);
-    const cut = STREAM.indexOf("é") + 1; // coupe entre les 2 octets UTF-8 de « é »
+    const bytes = new TextEncoder().encode(STREAM); // texte -> octets UTF-8
+    // Avant « é », tout est ASCII (1 octet par caractère) : +1 tombe entre ses 2 octets.
+    const cut = STREAM.indexOf("é") + 1;
+    // 3 morceaux : le 1er coupe « event: step » en plein milieu.
     fakeFetch([bytes.slice(0, 10), bytes.slice(10, cut), bytes.slice(cut)]);
     expect(await collect(streamAsk("question"))).toEqual([
       { type: "step", node: "route" },
@@ -53,7 +58,7 @@ describe("streamAsk", () => {
   });
 
   it("transforme une réponse HTTP en erreur générique", async () => {
-    fakeFetch([], 422);
+    fakeFetch([], 422); // corps vide, statut d'erreur
     const [event] = await collect(streamAsk("q"));
     expect(event.type).toBe("error");
   });
@@ -68,6 +73,7 @@ describe("classify", () => {
 
 describe("linkCitations", () => {
   it("rend cliquables les seules citations connues", () => {
+    // Seule la source [1] existe ; [9] est un numéro inventé par le modèle.
     const citations = [{ number: 1, id: "gdpr:art-33:1", citation: "RGPD, art. 33", url: "u" }];
     expect(linkCitations("Voir [1] et [9].", citations)).toBe("Voir [[1]](#source-1) et [9].");
   });

@@ -1,3 +1,4 @@
+/* Styles globaux ; le reste est écrit en classes Tailwind dans les composants. */
 @import "tailwindcss";
 
 /* Couleurs claires par défaut, sombres si le système est en mode sombre. */
@@ -6,6 +7,7 @@
   --foreground: #171717;
 }
 
+/* Rend ces variables utilisables en classes Tailwind (bg-background, font-sans…). */
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);

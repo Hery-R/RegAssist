@@ -1,4 +1,4 @@
-"use client";
+"use client"; // composant interactif : il tourne dans le navigateur
 
 import { useRef, useState } from "react";
 
@@ -6,6 +6,7 @@ import { CitedText, Sources } from "@/components/Sources";
 import { type Classification, type RiskLevel, classify } from "@/lib/api";
 
 // Libellé et couleur de chaque niveau de risque AI Act.
+// Record<RiskLevel, …> : un niveau oublié = erreur de compilation.
 const LEVELS: Record<RiskLevel, { label: string; color: string }> = {
   prohibited: { label: "Pratique interdite", color: "bg-red-700" },
   high: { label: "Haut risque", color: "bg-orange-600" },
@@ -13,18 +14,21 @@ const LEVELS: Record<RiskLevel, { label: string; color: string }> = {
   minimal: { label: "Risque minimal", color: "bg-green-700" },
 };
 
+// Cas du crédit (attendu : haut risque), rempli par le bouton « Exemple ».
 const EXAMPLE =
   "Une banque utilise un modèle d'IA qui évalue la solvabilité des particuliers et accepte ou refuse automatiquement leurs demandes de crédit.";
 
+// Onglet « Classer un système d'IA » : description -> niveau de risque justifié.
 export function ClassifyPanel() {
   const [description, setDescription] = useState("");
   const [result, setResult] = useState<Classification | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const abort = useRef<AbortController | null>(null);
+  const abort = useRef<AbortController | null>(null); // annule une classification en cours
 
+  // Une seule requête (pas de flux) : on attend le JSON complet (~1 min).
   async function run(text: string) {
-    abort.current?.abort();
+    abort.current?.abort(); // un nouveau lancement remplace le précédent
     const controller = new AbortController();
     abort.current = controller;
     setResult(null);
@@ -33,14 +37,15 @@ export function ClassifyPanel() {
     try {
       setResult(await classify(text, controller.signal));
     } catch (e) {
+      // Annulation volontaire : pas d'erreur à afficher.
       if (!controller.signal.aborted)
         setError(e instanceof Error ? e.message : "Impossible de joindre l'API RegAssist.");
     } finally {
-      if (abort.current === controller) setLoading(false);
+      if (abort.current === controller) setLoading(false); // seule la requête en cours
     }
   }
 
-  const ready = description.trim().length >= 10;
+  const ready = description.trim().length >= 10; // même minimum que l'API
   return (
     <section className="space-y-4">
       <form
@@ -90,6 +95,7 @@ export function ClassifyPanel() {
           >
             {LEVELS[result.risk_level].label}
           </span>
+          {/* grounded = false : niveau non minimal sans source valide (phase 5) */}
           {!result.grounded && (
             <p className="text-sm text-amber-700 dark:text-amber-300">
               Aucune source valide n&apos;appuie ce niveau : résultat à relire.
