@@ -38,6 +38,15 @@ curl -N -X POST http://127.0.0.1:8000/ask -H "Content-Type: application/json" \
 
 La réponse est envoyée d'un bloc après l'étape de vérification : on diffuse la progression, jamais un texte encore non vérifié.
 
+## Interface web
+
+```bash
+uv run --directory backend regassist serve   # l'API, dans un premier terminal
+cd frontend && npm install && npm run dev     # le front, sur http://localhost:3000
+```
+
+Deux onglets : une question (la progression des 5 étapes s'affiche en direct, puis la réponse et ses sources EUR-Lex), et la classification AI Act d'un système décrit en langage courant. Autre adresse d'API : `NEXT_PUBLIC_API_URL` dans `frontend/.env.local`. Vérifications : `npm test`, `npm run lint`, `npm run build`.
+
 ## Serveur MCP
 
 RegAssist peut servir d'outil à un autre assistant (Claude Desktop, un IDE…) via le protocole MCP. Trois outils en lecture seule :

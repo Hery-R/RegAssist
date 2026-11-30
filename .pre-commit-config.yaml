@@ -31,3 +31,9 @@ repos:
         language: system
         files: ^backend/src/.*\.py$
         pass_filenames: false
+      - id: eslint  # lint du front (TypeScript / React)
+        name: eslint
+        entry: npm --prefix frontend run lint
+        language: system
+        files: ^frontend/src/.*\.(ts|tsx)$
+        pass_filenames: false
