@@ -10,3 +10,6 @@ __pycache__/
 
 # Données téléchargées et générées (à refaire avec `regassist ingest`)
 data/
+
+# Réglages locaux de l'éditeur / assistant
+.claude/
