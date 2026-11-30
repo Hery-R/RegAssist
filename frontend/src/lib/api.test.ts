@@ -15,8 +15,8 @@ const STREAM = [
 function fakeFetch(chunks: Uint8Array[], status = 200) {
   const body = new ReadableStream<Uint8Array>({
     start(controller) {
-      chunks.forEach((c) => controller.enqueue(c));
-      controller.close();
+      chunks.forEach((c) => controller.enqueue(c)); // chaque morceau = un reader.read()
+      controller.close(); // fin du flux, comme quand l'API ferme la connexion
     },
   });
   vi.stubGlobal("fetch", vi.fn(async () => new Response(body, { status }))); // remplace fetch
@@ -31,19 +31,23 @@ async function collect(gen: AsyncGenerator<AskEvent>): Promise<AskEvent[]> {
 
 afterEach(() => vi.unstubAllGlobals()); // remet le vrai fetch après chaque test
 
+// Découpage du texte SSE, sans réseau.
 describe("parseSSE", () => {
   it("garde de côté un événement incomplet", () => {
+    // Un événement complet, puis le début d'un second (« event: st »).
     const { events, rest } = parseSSE('event: step\ndata: {"node": "route"}\n\nevent: st');
     expect(events).toEqual([{ type: "step", node: "route" }]);
-    expect(rest).toBe("event: st");
+    expect(rest).toBe("event: st"); // sera complété par le morceau suivant
   });
 
   it("accepte les fins de ligne Windows (\\r\\n)", () => {
+    // Même événement, avec \r\n au lieu de \n.
     const { events } = parseSSE('event: error\r\ndata: {"message": "panne"}\r\n\r\n');
     expect(events).toEqual([{ type: "error", message: "panne" }]);
   });
 });
 
+// Lecture du flux complet, avec le faux fetch.
 describe("streamAsk", () => {
   it("reconstitue les événements coupés n'importe où, même au milieu d'un accent", async () => {
     const bytes = new TextEncoder().encode(STREAM); // texte -> octets UTF-8
@@ -51,6 +55,7 @@ describe("streamAsk", () => {
     const cut = STREAM.indexOf("é") + 1;
     // 3 morceaux : le 1er coupe « event: step » en plein milieu.
     fakeFetch([bytes.slice(0, 10), bytes.slice(10, cut), bytes.slice(cut)]);
+    // Malgré les coupures : exactement 2 événements, « Délai » intact.
     expect(await collect(streamAsk("question"))).toEqual([
       { type: "step", node: "route" },
       { type: "answer", answer: ANSWER },
@@ -59,18 +64,21 @@ describe("streamAsk", () => {
 
   it("transforme une réponse HTTP en erreur générique", async () => {
     fakeFetch([], 422); // corps vide, statut d'erreur
-    const [event] = await collect(streamAsk("q"));
+    const [event] = await collect(streamAsk("q")); // le premier (et seul) événement
     expect(event.type).toBe("error");
   });
 });
 
+// Appel simple (sans flux) de /classify.
 describe("classify", () => {
   it("lève une erreur lisible si l'API échoue", async () => {
-    fakeFetch([], 502);
+    fakeFetch([], 502); // 502 = le LLM est tombé côté backend
+    // rejects : la promesse échoue, avec le message générique affiché à l'utilisateur.
     await expect(classify("une description")).rejects.toThrow("indisponible");
   });
 });
 
+// Transformation des [n] en liens vers la liste des sources.
 describe("linkCitations", () => {
   it("rend cliquables les seules citations connues", () => {
     // Seule la source [1] existe ; [9] est un numéro inventé par le modèle.
