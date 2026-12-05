@@ -15,7 +15,7 @@ import logging
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING, Any, cast
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from langfuse import get_client
@@ -28,6 +28,7 @@ from regassist.agent.graph import State, answer_from, build_graph
 from regassist.agent.llm import build_llm
 from regassist.agent.tracing import init_tracing
 from regassist.config import get_settings
+from regassist.ratelimit import RateLimiter
 from regassist.retrieval import factory
 
 if TYPE_CHECKING:
@@ -42,6 +43,9 @@ logger = logging.getLogger(__name__)
 
 # Message unique en cas de panne : on ne montre jamais l'erreur interne au client.
 FAILURE = "Le service est momentanément indisponible. Réessayez dans un instant."
+# Messages des refus 429 (trop de requêtes), lus par le front.
+TOO_FAST = "Trop de requêtes : réessayez dans une minute."
+DAILY_QUOTA = "Le quota quotidien de la démonstration est atteint : réessayez demain."
 
 
 class AskRequest(BaseModel):
@@ -98,21 +102,35 @@ def create_app(llm: LLM | None = None, retriever: Retriever | None = None) -> Fa
         yield
         langfuse.flush()
 
+    s = get_settings()
     app = FastAPI(title="RegAssist", version=__version__, lifespan=lifespan)
     # CORS : le navigateur n'autorise le front à lire nos réponses que si on le déclare ici.
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=get_settings().cors_origins,
+        allow_origins=s.cors_origins,
         allow_methods=["GET", "POST"],
         allow_headers=["Content-Type"],
     )
+
+    # Créées ici : chaque application (et chaque test) a ses propres compteurs.
+    per_ip = RateLimiter(s.rate_limit_per_minute, window=60)
+    per_day = RateLimiter(s.rate_limit_per_day, window=24 * 3600)
+
+    def rate_limit(request: Request) -> None:
+        """Dépendance de /ask et /classify : 429 si une limite est atteinte."""
+        ip = request.client.host if request.client else "unknown"
+        if not per_ip.allow(ip):
+            raise HTTPException(429, TOO_FAST, headers={"Retry-After": "60"})
+        if not per_day.allow("all"):  # une seule clé : le total du service
+            raise HTTPException(429, DAILY_QUOTA)
 
     @app.get("/health")
     def health() -> dict[str, str]:
         """Le serveur répond (utilisé par Docker et Cloud Run)."""
         return {"status": "ok", "version": __version__}
 
-    @app.post("/ask")
+    # dependencies : rate_limit passe avant la fonction ; une 429 l'empêche de tourner.
+    @app.post("/ask", dependencies=[Depends(rate_limit)])
     def ask(body: AskRequest, request: Request) -> StreamingResponse:
         """Question -> flux SSE (étapes puis réponse citée, ou refus)."""
         return StreamingResponse(
@@ -121,7 +139,7 @@ def create_app(llm: LLM | None = None, retriever: Retriever | None = None) -> Fa
             headers={"Cache-Control": "no-cache"},  # un flux ne doit jamais être mis en cache
         )
 
-    @app.post("/classify")
+    @app.post("/classify", dependencies=[Depends(rate_limit)])
     def classify(body: ClassifyRequest, request: Request) -> classifier.Classification:
         """Description d'un système d'IA -> niveau de risque AI Act, en JSON validé."""
         # Fonction normale (pas async) : FastAPI la lance dans un thread, le serveur reste libre.

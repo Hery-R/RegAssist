@@ -1,0 +1,4 @@
+# Exclus de l'image : réinstallés ou régénérés pendant le build.
+node_modules
+.next
+.env*

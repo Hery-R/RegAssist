@@ -76,6 +76,12 @@ describe("classify", () => {
     // rejects : la promesse échoue, avec le message générique affiché à l'utilisateur.
     await expect(classify("une description")).rejects.toThrow("indisponible");
   });
+
+  it("affiche le message de l'API quand la limite de débit est atteinte", async () => {
+    // Corps JSON d'une 429 FastAPI, envoyé en un seul morceau.
+    fakeFetch([new TextEncoder().encode('{"detail": "Trop de requêtes."}')], 429);
+    await expect(classify("une description")).rejects.toThrow("Trop de requêtes.");
+  });
 });
 
 // Transformation des [n] en liens vers la liste des sources.
