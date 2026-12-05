@@ -41,6 +41,17 @@ export type AskEvent =
 // Même message générique que le backend : aucun détail technique montré.
 const FAILURE = "Le service est momentanément indisponible. Réessayez dans un instant.";
 
+// Message à afficher pour une réponse en erreur : celui de l'API pour une 429, sinon générique.
+async function errorMessage(res: Response): Promise<string> {
+  if (res.status !== 429) return FAILURE;
+  try {
+    const body = await res.json(); // { "detail": "Trop de requêtes : …" }
+    return typeof body.detail === "string" ? body.detail : FAILURE;
+  } catch {
+    return FAILURE; // corps illisible
+  }
+}
+
 // Découpe le texte reçu en événements SSE complets ; `rest` = début d'un événement incomplet.
 export function parseSSE(buffer: string): { events: AskEvent[]; rest: string } {
   const blocks = buffer.replaceAll("\r\n", "\n").split("\n\n");
@@ -73,8 +84,8 @@ export async function* streamAsk(question: string, signal?: AbortSignal): AsyncG
     signal, // permet d'annuler la requête (nouvelle question, page quittée)
   });
   if (!res.ok || !res.body) {
-    // 422, 500… : un seul événement d'erreur, puis fin du flux
-    yield { type: "error", message: FAILURE };
+    // 422, 429, 500… : un seul événement d'erreur, puis fin du flux
+    yield { type: "error", message: await errorMessage(res) };
     return;
   }
   const reader = res.body.getReader(); // lit le corps morceau par morceau
@@ -98,7 +109,7 @@ export async function classify(description: string, signal?: AbortSignal): Promi
     body: JSON.stringify({ description }),
     signal,
   });
-  if (!res.ok) throw new Error(FAILURE); // 422, 502… : message lisible pour l'interface
+  if (!res.ok) throw new Error(await errorMessage(res)); // 422, 429, 502… : message lisible
   return res.json(); // déjà validé par Pydantic côté backend
 }
 

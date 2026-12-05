@@ -48,6 +48,10 @@ class Settings(BaseSettings):
     # Sites autorisés à appeler l'API depuis un navigateur (le front Next.js en local).
     cors_origins: list[str] = ["http://localhost:3000"]
 
+    # Limites de débit de /ask et /classify : protègent le quota du LLM.
+    rate_limit_per_minute: int = 5  # par adresse IP
+    rate_limit_per_day: int = 300  # pour tout le service
+
     @property
     def models_dir(self) -> Path:
         """Cache des poids de modèles téléchargés (ignoré par git, comme tout data/)."""

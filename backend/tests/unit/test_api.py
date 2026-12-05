@@ -9,7 +9,8 @@ from typer.testing import CliRunner
 
 from regassist import cli
 from regassist.agent.graph import OUT_OF_SCOPE
-from regassist.api import FAILURE, create_app
+from regassist.api import DAILY_QUOTA, FAILURE, TOO_FAST, create_app
+from regassist.config import get_settings
 from regassist.retrieval.retriever import Retriever
 from tests.unit.fakes import ScriptedLLM
 
@@ -97,6 +98,25 @@ def test_classify_returns_validated_json(retriever: Retriever) -> None:
         down = c.post("/classify", json={"description": "Scoring de crédit des particuliers"})
     assert ok.json()["risk_level"] == "high" and ok.json()["grounded"]  # [1] = vraie source
     assert down.status_code == 502 and down.json()["detail"] == FAILURE  # 502 = panne en amont
+
+
+def test_rate_limits_answer_429_before_any_llm_call(
+    retriever: Retriever, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Par IP puis global : 429 avec un message lisible, sans appel au LLM."""
+    monkeypatch.setenv("RATE_LIMIT_PER_MINUTE", "1")  # lu par get_settings à la création
+    with client(retriever, {"in_scope": False}) as c:
+        assert c.post("/ask", json={"question": "Tarte tatin ?"}).status_code == 200
+        r = c.post("/ask", json={"question": "Tarte tatin ?"})  # 2e dans la minute
+    assert r.status_code == 429 and r.json()["detail"] == TOO_FAST
+    assert r.headers["retry-after"] == "60"  # le client sait quand réessayer
+
+    monkeypatch.setenv("RATE_LIMIT_PER_MINUTE", "5")
+    monkeypatch.setenv("RATE_LIMIT_PER_DAY", "0")  # quota du jour déjà épuisé
+    get_settings.cache_clear()  # relit les variables d'environnement
+    with client(retriever) as c:  # aucune réponse scriptée : le LLM n'est jamais appelé
+        r = c.post("/classify", json={"description": "Scoring de crédit des particuliers"})
+    assert r.status_code == 429 and r.json()["detail"] == DAILY_QUOTA
 
 
 def test_cli_serve_starts_uvicorn(monkeypatch: pytest.MonkeyPatch) -> None:
