@@ -13,3 +13,9 @@ data/
 
 # Réglages locaux de l'éditeur / assistant
 .claude/
+
+# Terraform : providers téléchargés, état (peut contenir des secrets), valeurs locales
+.terraform/
+*.tfstate
+*.tfstate.*
+terraform.tfvars

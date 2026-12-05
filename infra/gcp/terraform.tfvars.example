@@ -1,0 +1,7 @@
+# Copier en terraform.tfvars (ignoré par git) et compléter. Aucun secret ici.
+project_id  = "mon-projet-gcp"
+api_image   = "europe-west1-docker.pkg.dev/mon-projet-gcp/regassist/api:v1"
+front_image = "europe-west1-docker.pkg.dev/mon-projet-gcp/regassist/front:v1"
+qdrant_url  = "https://xxxx.europe-west3-0.gcp.cloud.qdrant.io"
+# langfuse_public_key = "pk-lf-..."
+# api_min_instances   = 1   # pour une démo sans attente au premier appel

@@ -1,0 +1,58 @@
+# Porte d'évaluation : l'agent doit garder une faithfulness ≥ 0.85, sinon le workflow échoue.
+# Appelle le vrai LLM et Qdrant Cloud : lancé seulement quand l'agent ou la recherche changent,
+# chaque lundi, ou à la main (Actions > Eval > Run workflow).
+name: Eval
+
+on:
+  pull_request:
+    paths:  # pas d'éval (coûteuse) pour une PR qui ne touche que la doc ou le front
+      - backend/src/regassist/agent/**
+      - backend/src/regassist/retrieval/**
+      - backend/src/regassist/evaluation.py
+      - eval/golden.jsonl
+  schedule:
+    - cron: "0 4 * * 1"  # lundi 4 h UTC : détecte une dérive du modèle chez le fournisseur
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "Questions évaluées (chacune en naive, hybrid et agentic)"
+        default: "10"
+
+permissions:
+  contents: read
+
+concurrency:  # une seule éval à la fois : le quota du LLM est partagé
+  group: eval
+  cancel-in-progress: false
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: backend
+    env:  # secrets du dépôt (Settings > Secrets and variables > Actions)
+      LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+      QDRANT_URL: ${{ secrets.QDRANT_URL }}
+      QDRANT_API_KEY: ${{ secrets.QDRANT_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - uses: actions/cache@v4  # modèles de recherche (~2,3 Go) gardés d'un run à l'autre
+        with:
+          path: data/models
+          key: models-${{ hashFiles('backend/src/regassist/config.py') }}
+      # Sous-ensemble du golden set : 10 questions × 3 configs ≈ 15 min et un quota raisonnable.
+      - run: >
+          uv run regassist evaluate
+          --limit ${{ inputs.limit || '10' }}
+          --min-faithfulness 0.85
+      - uses: actions/upload-artifact@v4  # rapport téléchargeable, même en cas d'échec
+        if: always()
+        with:
+          name: eval-report
+          path: |
+            eval/report.md
+            data/eval/results.jsonl
