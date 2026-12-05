@@ -1,0 +1,9 @@
+# Fichiers exclus de l'image : plus petite, plus rapide, sans secret.
+.venv
+**/__pycache__
+.pytest_cache
+.ruff_cache
+.mypy_cache
+.coverage
+tests
+.env
