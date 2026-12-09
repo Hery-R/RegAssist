@@ -14,7 +14,9 @@ export default function Home() {
       </header>
       <Assistant />
       <footer className="border-t border-zinc-200 pt-4 text-xs text-zinc-500 dark:border-zinc-800">
-        Outil d&apos;aide à la lecture des textes, pas un avis juridique. Sources : EUR-Lex.
+        {/* Transparence (AI Act, art. 50) : l'utilisateur sait qu'il échange avec une IA. */}
+        Réponses générées par une IA, à vérifier sur les textes cités. Outil d&apos;aide à la
+        lecture, pas un avis juridique. Sources : EUR-Lex.
       </footer>
     </main>
   );
