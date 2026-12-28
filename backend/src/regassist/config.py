@@ -29,9 +29,9 @@ class Settings(BaseSettings):
     # N'importe quelle API compatible OpenAI ; par défaut, l'offre gratuite de NVIDIA NIM.
     llm_base_url: str = "https://integrate.api.nvidia.com/v1"  # adresse de l'API
     llm_api_key: SecretStr | None = None  # SecretStr : jamais affichée en clair dans les logs
-    llm_model: str = "nvidia/nemotron-3-ultra-550b-a55b"  # rédige et vérifie la réponse
+    llm_model: str = "nvidia/nemotron-3.5-super-vl-120b-a12b"  # rédige et vérifie la réponse
     llm_fast_model: str = "nvidia/nemotron-3.5-lightning-30b-a3b"  # tri de la question/extraits
-    llm_judge_model: str = "minimaxai/minimax-m3.1-flash"  # juge de l'éval, autre famille
+    llm_judge_model: str = "thinkingmachines/inkling-2-mini"  # juge de l'éval, autre famille
 
     # Traçage Langfuse actif seulement si les deux clés sont présentes (région UE par défaut).
     langfuse_public_key: str | None = None  # pk-lf-…
