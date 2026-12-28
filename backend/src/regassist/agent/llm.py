@@ -101,8 +101,8 @@ def build_llm(s: Settings, max_retries: int = 3) -> OpenAICompatibleLLM:
 def build_judge(s: Settings, max_retries: int = 3) -> OpenAICompatibleLLM:
     """Le juge de l'évaluation : d'une autre famille que le modèle qui rédige.
 
-    MiniMax juge les réponses de Nemotron, sans réglage de raisonnement. Une longue
-    réponse (3 800 caractères) a pris ~670 tokens : 900 en coupaient, 2 000 laissent de la marge.
+    Inkling juge les réponses de Nemotron. Raisonnement réduit (« low ») : sans ce réglage,
+    il dépasse 8 000 tokens et sa note est coupée. Avec, il en prend 400 à 2 000.
     """
     return OpenAICompatibleLLM(
         s.llm_base_url,
@@ -110,8 +110,8 @@ def build_judge(s: Settings, max_retries: int = 3) -> OpenAICompatibleLLM:
         s.llm_judge_model,
         s.llm_judge_model,  # un seul modèle pour tout
         max_retries,
-        max_tokens=2000,
-        reasoning_effort=None,
+        max_tokens=4000,
+        reasoning_effort="low",
     )
 
 
