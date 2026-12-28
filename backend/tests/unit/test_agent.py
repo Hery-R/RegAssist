@@ -73,6 +73,13 @@ def test_ungrounded_answer_is_refused(
     assert llm.replies == []
 
 
+@pytest.mark.parametrize("relevant", [[1], ["1"], ["[1]"]])
+def test_grade_accepts_every_number_format(retriever: Retriever, relevant: list[Any]) -> None:
+    """Sans raisonnement, le modèle répond "[1]" au lieu de 1 : l'extrait est gardé quand même."""
+    llm = ScriptedLLM(IN_SCOPE, {"relevant": relevant}, "Effacement [1].", {"grounded": True})
+    assert not ask(build_graph(llm, retriever), QUESTION).refused
+
+
 def test_router_filters_on_requested_regulation(retriever: Retriever) -> None:
     """Le règlement demandé filtre la recherche (DORA seulement)."""
     llm = ScriptedLLM({"in_scope": True, "regulations": ["dora"]}, {"relevant": []})
@@ -95,8 +102,8 @@ def test_build_llm_requires_a_key() -> None:
 
 
 def test_openai_compatible_llm_calls_the_right_models(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Texte -> grand modèle ; JSON -> rapide, ou grand si strong."""
-    llm = OpenAICompatibleLLM("http://test", "key", "big", "small")
+    """Texte -> grand modèle ; JSON -> rapide (sans raisonner), ou grand si strong."""
+    llm = OpenAICompatibleLLM("http://test", "key", "big", "small", fast_thinking=False)
     sent: list[dict[str, Any]] = []
 
     class _Msg:
@@ -117,6 +124,9 @@ def test_openai_compatible_llm_calls_the_right_models(monkeypatch: pytest.Monkey
     assert llm.complete_json("sys", "hi", strong=True) == {"ok": True}
     assert [s["model"] for s in sent] == ["big", "small", "big"]
     assert sent[1]["response_format"] == {"type": "json_object"}
+    # Seul le tri se passe de raisonnement ; rédaction et vérification le gardent.
+    assert [s.get("reasoning_effort") for s in sent] == ["low", None, "low"]
+    assert sent[1]["extra_body"] == {"chat_template_kwargs": {"enable_thinking": False}}
 
 
 def test_complete_json_asks_again_when_the_json_is_broken(

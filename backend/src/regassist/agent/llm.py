@@ -40,6 +40,7 @@ class OpenAICompatibleLLM:
         max_retries: int = 3,
         max_tokens: int | None = None,
         reasoning_effort: Literal["low"] | None = "low",
+        fast_thinking: bool = True,
     ) -> None:
         """Client OpenAI pointé sur `base_url`, avec les deux modèles et leurs réglages."""
         # Le SDK réessaie seul sur les erreurs 429 (quota par minute) et les délais dépassés :
@@ -53,6 +54,7 @@ class OpenAICompatibleLLM:
         # Les modèles qui raisonnent « pensent » avant de répondre ; None n'envoie pas le
         # paramètre, pour les modèles qui le refusent.
         self.reasoning_effort = reasoning_effort
+        self.fast_thinking = fast_thinking  # False : le modèle rapide répond sans raisonner
 
     def complete(self, system: str, user: str) -> str:
         """Grand modèle, texte libre : rédige la réponse."""
@@ -66,7 +68,8 @@ class OpenAICompatibleLLM:
         """
         for attempt in range(2):
             model = self.model if strong else self.fast_model
-            reply = self._chat(model, system, user, json_mode=True)
+            thinking = strong or self.fast_thinking
+            reply = self._chat(model, system, user, json_mode=True, thinking=thinking)
             try:
                 result: dict[str, Any] = json.loads(reply)
                 return result
@@ -75,10 +78,14 @@ class OpenAICompatibleLLM:
                     raise
         raise AssertionError("unreachable")  # pour mypy : la boucle renvoie ou lève toujours
 
-    def _chat(self, model: str, system: str, user: str, *, json_mode: bool) -> str:
+    def _chat(
+        self, model: str, system: str, user: str, *, json_mode: bool, thinking: bool = True
+    ) -> str:
         """Un appel à l'API : consigne (system) + message (user) -> texte de la réponse."""
         extra: dict[str, Any] = {}
-        if self.reasoning_effort is not None:
+        if not thinking:
+            extra["extra_body"] = {"chat_template_kwargs": {"enable_thinking": False}}
+        elif self.reasoning_effort is not None:
             extra["reasoning_effort"] = self.reasoning_effort
         response = self.client.chat.completions.create(
             model=model,
@@ -94,7 +101,12 @@ class OpenAICompatibleLLM:
 def build_llm(s: Settings, max_retries: int = 3) -> OpenAICompatibleLLM:
     """Le LLM de l'agent, d'après la config."""
     return OpenAICompatibleLLM(
-        s.llm_base_url, _api_key(s), s.llm_model, s.llm_fast_model, max_retries
+        s.llm_base_url,
+        _api_key(s),
+        s.llm_model,
+        s.llm_fast_model,
+        max_retries,
+        fast_thinking=s.llm_fast_thinking,
     )
 
 

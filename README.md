@@ -44,9 +44,9 @@ flowchart LR
 
 | Étape | Rôle | Modèle |
 |---|---|---|
-| `route` | Question dans le périmètre ? La reformule dans le vocabulaire des textes | Nemotron Lightning 30B |
+| `route` | Question dans le périmètre ? La reformule dans le vocabulaire des textes | Nemotron Super VL 120B, sans raisonnement |
 | `retrieve` | Dense (EmbeddingGemma) + BM25, fusion RRF avec un reranker en 3ᵉ vote | Locaux, sur CPU |
-| `grade` | Garde les extraits utiles | Nemotron Lightning 30B |
+| `grade` | Garde les extraits utiles | Nemotron Super VL 120B, sans raisonnement |
 | `generate` | Rédige la réponse en citant `[n]` | Nemotron Super VL 120B |
 | `check` | Chaque affirmation est-elle appuyée par un extrait ? | Nemotron Super VL 120B |
 
@@ -54,7 +54,7 @@ flowchart LR
 
 60 questions (54 couvertes par les textes, 6 hors corpus), trois configurations, faithfulness jugée par un modèle d'une autre famille. Détail et analyse : [eval/report.md](eval/report.md).
 
-> Mesuré le 21 novembre 2026 avec Nemotron Ultra 550B (rédaction, vérification) et MiniMax M3.1 (juge), remplacés depuis car devenus indisponibles sur NIM ([ADR 0002](docs/adr/0002-llm.md)). À remesurer avec les modèles actuels.
+> Mesuré le 21 novembre 2026 avec Nemotron Ultra 550B (rédaction, vérification), Nemotron Lightning 30B (tri) et MiniMax M3.1 (juge), remplacés depuis ([ADR 0002](docs/adr/0002-llm.md)). À remesurer avec les modèles actuels.
 
 | Métrique | naive | hybrid | **agentic** |
 |---|---|---|---|

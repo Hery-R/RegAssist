@@ -30,7 +30,10 @@ class Settings(BaseSettings):
     llm_base_url: str = "https://integrate.api.nvidia.com/v1"  # adresse de l'API
     llm_api_key: SecretStr | None = None  # SecretStr : jamais affichée en clair dans les logs
     llm_model: str = "nvidia/nemotron-3.5-super-vl-120b-a12b"  # rédige et vérifie la réponse
-    llm_fast_model: str = "nvidia/nemotron-3.5-lightning-30b-a3b"  # tri de la question/extraits
+    llm_fast_model: str = "nvidia/nemotron-3.5-super-vl-120b-a12b"  # tri de la question/extraits
+    # Le tri n'a pas besoin de raisonner : 1 s au lieu de 20 à 80 s. True si le fournisseur
+    # refuse le paramètre `chat_template_kwargs` (propre à NIM et vLLM).
+    llm_fast_thinking: bool = False
     llm_judge_model: str = "thinkingmachines/inkling-2-mini"  # juge de l'éval, autre famille
 
     # Traçage Langfuse actif seulement si les deux clés sont présentes (région UE par défaut).
