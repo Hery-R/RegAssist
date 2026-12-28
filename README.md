@@ -154,6 +154,7 @@ Qdrant doit tourner et `.env` contenir la clé LLM.
 - Front : ESLint, `tsc`, Vitest.
 - **CI** (`.github/workflows/ci.yml`, à chaque push et PR) : backend, front, build des deux images Docker, `terraform validate` pour GCP et Azure.
 - **Porte d'évaluation** (`.github/workflows/eval.yml`) : 10 questions dans les 3 configurations, échec si la faithfulness de l'agent passe sous 0,85. Lancée quand une PR touche l'agent ou la recherche, chaque lundi, ou à la main. Secrets GitHub : `LLM_API_KEY`, `QDRANT_URL`, `QDRANT_API_KEY`.
+- **Maintien de Qdrant** (`.github/workflows/qdrant-keepalive.yml`) : une requête par jour, car le cluster gratuit est suspendu puis supprimé sans activité. Échoue si le cluster ne répond plus. GitHub coupe les tâches planifiées d'un dépôt public après 60 jours sans commit : les réactiver dans l'onglet Actions.
 
 ## Déploiement (Google Cloud)
 
