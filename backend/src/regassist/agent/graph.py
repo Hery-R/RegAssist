@@ -151,7 +151,9 @@ def build_graph(llm: LLM, retriever: Retriever) -> CompiledStateGraph[State, Non
         """Étape 3 : garde les extraits utiles ; aucun -> refus NO_SOURCE."""
         chunks = state["chunks"]
         user = f"Question : {state['question']}\n\n{passages(chunks)}"
-        keep = set(llm.complete_json(GRADE_PROMPT, user).get("relevant", []))
+        reply = llm.complete_json(GRADE_PROMPT, user).get("relevant", [])
+        # Le modèle répond 1, "1" ou "[1]" selon les cas : on lit les numéros dans le texte.
+        keep = {int(n) for n in re.findall(r"\d+", str(reply))}
         relevant = [c for i, c in enumerate(chunks, start=1) if i in keep]
         return {"chunks": relevant} if relevant else {"chunks": [], "refusal": NO_SOURCE}
 

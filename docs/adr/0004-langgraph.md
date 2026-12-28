@@ -25,13 +25,13 @@ route ──► retrieve ──► grade ──► generate ──► check ─�
   └ hors périmètre       └ aucun extrait utile  └ réponse non appuyée ──► refus explicite
 ```
 
-1. **route** (petit modèle, JSON) : la question est-elle dans le périmètre ? Quels règlements vise-t-elle ? Il la **reformule** aussi avec le vocabulaire juridique pour la recherche (« scoring de crédit » → « évaluer la solvabilité… note de crédit »).
+1. **route** (modèle sans raisonnement, JSON) : la question est-elle dans le périmètre ? Quels règlements vise-t-elle ? Il la **reformule** aussi avec le vocabulaire juridique pour la recherche (« scoring de crédit » → « évaluer la solvabilité… note de crédit »).
 2. **retrieve** : la recherche hybride de l'ADR 0001, top 5, filtrée par règlement.
-3. **grade** (petit modèle) : il garde les extraits qui aident à répondre.
+3. **grade** (modèle sans raisonnement) : il garde les extraits qui aident à répondre.
 4. **generate** (grand modèle) : il rédige à partir des extraits seuls, avec un `[n]` après chaque affirmation.
 5. **check** : deux vérifications.
    - Le code vérifie qu'au moins un `[n]` correspond à un extrait existant.
-   - Le petit modèle juge si la réponse est appuyée.
+   - Le grand modèle, avec raisonnement, juge si la réponse est appuyée.
 
 Les numéros de citation inventés sont retirés. Chaque citation porte le lien EUR-Lex de son extrait.
 
