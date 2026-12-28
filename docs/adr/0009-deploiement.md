@@ -36,4 +36,5 @@ RegAssist doit tourner en ligne comme démo publique, sans coûter cher au repos
 - − Le front a besoin de l'URL de l'API dès son build : déploiement en deux temps (voir le README).
 - − 10 questions ne remplacent pas le golden set complet : la porte détecte une chute nette, pas une baisse de 2 points.
 - − Pas encore de déploiement continu (CD), pas d'état Terraform distant, pas de domaine personnalisé.
+- − Qdrant Cloud gratuit suspend un cluster inactif : une requête quotidienne (GitHub Actions) le garde actif. S'il était supprimé, `regassist index` le recrée en ~30 min.
 - − Azure : secrets passés en variables (présents dans l'état) ; en production, Key Vault et identité managée.
